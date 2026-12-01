@@ -1,5 +1,10 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0c0c">
 <title>Spot the Warrior</title>
-<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500&display=swap">
 <style>
 /* One dark camera-app look. Screens: home card, camera, modals. */
@@ -94,6 +99,9 @@ label.check input{width:20px;height:20px;margin:1px 0 0;accent-color:var(--red);
 .clock{font-size:14px;color:var(--muted)}
 @media (prefers-reduced-motion:reduce){.ring::before{animation-duration:12s}.shutter.recording{animation:none}}
 </style>
+</head>
+<body>
+
 
 <!-- HOME: the bingo card -->
 <section class="screen" id="home">
@@ -746,7 +754,7 @@ $("served").addEventListener("click",function(){
 
 /* ================= boot ================= */
 var posterW=null;
-if(/[?&]test\b/.test(location.search)||!/github\.io$/.test(location.hostname))$("testPanel").hidden=false;
+if(/[?&]test\b/.test(location.search)||!/github\.io$/.test(location.hostname)||dayKey()<CFG.huntStart)$("testPanel").hidden=false; /* testing panel stays visible until launch day */
 $("rvHandle").textContent=$("rvHandle2").textContent=CFG.revolverHandle;
 $("myHandle").textContent=$("myHandle2").textContent=CFG.artistHandle;
 $("huntDates").textContent="The hunt runs from 10 to 20 Dec. The show is at Revolver Club, Panjim, 12 to 20 Dec.";
@@ -756,3 +764,6 @@ window.addEventListener("resize",resize);
 requestAnimationFrame(loop);
 })();
 </script>
+
+</body>
+</html>
