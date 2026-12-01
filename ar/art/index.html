@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0c0c">
+<title>The Way of the Warrior · Living photos</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500&display=swap">
+<style>
+:root{--bg:#0c0c0c;--fg:#f6f4ef;--muted:#a19d95;--red:#e3161b;--display:"Jost",ui-sans-serif,system-ui,sans-serif;color-scheme:dark}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:var(--display);overflow:hidden;-webkit-user-select:none;user-select:none}
+[hidden]{display:none!important}
+#ar{position:fixed;inset:0;overflow:hidden}
+.ctl{background:rgba(20,20,20,.85);color:var(--fg);border:0;border-radius:999px;height:44px;min-width:44px;padding:0 16px;font:500 13px var(--display);letter-spacing:.06em;cursor:pointer;white-space:nowrap}
+.primary{background:var(--red)}
+.top{position:fixed;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px;display:flex;gap:10px;align-items:center;z-index:5;background:linear-gradient(rgba(0,0,0,.55),transparent)}
+.top p{margin:0;font-size:13px;line-height:1.35;flex:1}
+.top b{display:block;color:#ff6b6e;font-weight:500;letter-spacing:.06em;font-size:12px;text-transform:uppercase}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(16px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;align-items:center;gap:18px;z-index:5;background:linear-gradient(transparent,rgba(0,0,0,.6))}
+.shutter{width:72px;height:72px;border-radius:50%;border:4px solid var(--fg);background:var(--red);color:#fff;font:500 12px var(--display);letter-spacing:.08em;cursor:pointer}
+.shutter.recording{animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 10px rgba(227,22,27,.25)}}
+.scan{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:4}
+.scan .box{width:56vw;max-width:260px;aspect-ratio:2/3;border:2px solid rgba(255,255,255,.85);border-radius:14px;position:relative;box-shadow:0 0 0 2000px rgba(0,0,0,.25)}
+.scan p{position:absolute;left:-40px;right:-40px;bottom:-48px;text-align:center;margin:0;font-size:14px}
+.start{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;padding:24px 16px;z-index:10;text-align:center}
+.start .inner{display:grid;gap:14px;max-width:340px;justify-items:center}
+.start h1{font-weight:300;text-transform:uppercase;letter-spacing:.06em;font-size:30px;line-height:1.1;margin:0}
+.start p{margin:0;color:var(--muted);font-size:15px;line-height:1.5}
+.start .ctl{width:100%}
+.thumbs{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.thumbs img{width:64px;height:96px;object-fit:cover;border-radius:4px;opacity:.85}
+.sound{position:fixed;right:16px;bottom:calc(104px + env(safe-area-inset-bottom,0px));z-index:6}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.94);display:grid;grid-template-rows:1fr auto;gap:12px;padding:calc(12px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));z-index:20}
+.sheet .media{min-height:0;display:grid;place-items:center}
+.sheet img,.sheet video{max-width:100%;max-height:100%;display:block;border-radius:6px}
+.row{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+.note{font-size:12px;color:var(--muted);text-align:center;margin:0}
+</style>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/addons/"}}</script>
+</head>
+<body>
+<div id="ar"></div>
+
+<div class="top" id="top" hidden>
+  <a class="ctl" href="../../" style="display:grid;place-items:center;text-decoration:none">Card</a>
+  <p id="topText"><b>Living photos</b>Point at a photo.</p>
+</div>
+<div class="scan" id="scan" hidden><div class="box"><p>Point at a photo and fill the frame with it</p></div></div>
+<button class="ctl sound" id="sound" type="button" hidden>Sound on</button>
+<div class="bar" id="bar" hidden>
+  <button class="ctl" id="photo" type="button">Photo</button>
+  <button class="shutter" id="rec" type="button" aria-label="Record video">REC</button>
+  <button class="ctl" id="replay" type="button">Replay</button>
+</div>
+
+<div class="start" id="start">
+  <div class="inner">
+    <h1>The photos<br>come alive</h1>
+    <div class="thumbs" id="thumbs"></div>
+    <p>Point your camera at one of these photographs and watch it move.</p>
+    <button class="ctl primary" id="go" type="button">Open camera</button>
+    <p class="note" id="startNote">For testing, you can show a photo on a laptop screen.</p>
+  </div>
+</div>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="media"><img id="resImg" alt="Your capture" hidden><video id="resVid" playsinline muted loop autoplay hidden></video></div>
+  <div style="display:grid;gap:10px">
+    <div class="row">
+      <button class="ctl primary" id="share" type="button">Share</button>
+      <button class="ctl" id="save" type="button">Save</button>
+      <button class="ctl" id="close" type="button">Back</button>
+    </div>
+    <p class="note" id="sheetNote"></p>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { MindARThree } from "../vendor/mindar-image-three.prod.js";
+
+/* Each piece: the printed photo (its pixel size sets the plane) and the video that plays on it.
+   ORDER MATTERS: it must match the order the photos were compiled into media/targets.mind. */
+const PIECES=[
+  {id:"archer", title:"The archer", w:1716, h:2576, video:"media/archer.mp4", poster:"media/archer-poster.jpg"},
+];
+
+const $=id=>document.getElementById(id);
+let mindar,renderer,scene,camera,active=null,muted=true;
+PIECES.forEach(p=>{const i=document.createElement("img");i.src=p.poster;i.alt=p.title;$("thumbs").appendChild(i)});
+
+function makeVideo(src){const v=document.createElement("video");v.src=src;v.loop=true;v.muted=true;v.playsInline=true;v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","");v.crossOrigin="anonymous";v.preload="auto";return v}
+
+function setup(){
+  PIECES.forEach((p,i)=>{
+    const anchor=mindar.addAnchor(i);
+    p.vid=makeVideo(p.video);
+    const t=new THREE.VideoTexture(p.vid);t.colorSpace=THREE.SRGBColorSpace;
+    const h=p.h/p.w;
+    p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,h),new THREE.MeshBasicMaterial({map:t,transparent:true,opacity:0}));
+    p.mesh.position.z=0.001;anchor.group.add(p.mesh);
+    anchor.onTargetFound=()=>{active=p;p.foundAt=performance.now();p.vid.muted=muted;p.vid.play().catch(()=>{});
+      $("scan").hidden=true;$("sound").hidden=false;$("topText").innerHTML="<b>"+p.title+"</b>Hit REC to film it coming alive."};
+    anchor.onTargetLost=()=>{p.vid.pause();if(active===p)active=null;$("scan").hidden=false;$("topText").innerHTML="<b>Lost it</b>Point back at the photo."};
+  })}
+function tick(now){PIECES.forEach(p=>{if(!p.mesh)return;const k=p.foundAt?Math.min(1,(now-p.foundAt)/600):0;p.mesh.material.opacity=active===p?k:0})}
+
+$("sound").onclick=()=>{muted=!muted;PIECES.forEach(p=>p.vid&&(p.vid.muted=muted));$("sound").textContent=muted?"Sound on":"Sound off";if(active)active.vid.play().catch(()=>{})};
+$("replay").onclick=()=>{if(active){active.vid.currentTime=0;active.foundAt=performance.now();active.vid.play().catch(()=>{})}};
+
+/* ---------- capture: camera + AR + frame, cropped to 9:16 ---------- */
+let sig=null;{const i=new Image();i.onload=()=>sig=i;i.src="../assets/sig.png"}
+let rec=null,wantPhoto=false;
+function composite(c,W,H){
+  const x=c.getContext("2d"),box=$("ar").getBoundingClientRect();
+  let cw=box.width,ch=box.height;if(ch/cw>16/9)ch=cw*16/9;else cw=ch*9/16;
+  const ox=(box.width-cw)/2,oy=(box.height-ch)/2,s=W/cw;
+  x.fillStyle="#000";x.fillRect(0,0,W,H);
+  const v=$("ar").querySelector("video");
+  if(v&&v.videoWidth){const r=v.getBoundingClientRect();x.drawImage(v,(r.left-box.left-ox)*s,(r.top-box.top-oy)*s,r.width*s,r.height*s)}
+  const g=renderer.domElement,gr=g.getBoundingClientRect();x.drawImage(g,(gr.left-box.left-ox)*s,(gr.top-box.top-oy)*s,gr.width*s,gr.height*s);
+  drawFrame(x,W,H)}
+function drawFrame(c,W,H){
+  const u=H/1920;
+  let g=c.createLinearGradient(0,0,0,330*u);g.addColorStop(0,"rgba(0,0,0,.72)");g.addColorStop(1,"rgba(0,0,0,0)");c.fillStyle=g;c.fillRect(0,0,W,330*u);
+  g=c.createLinearGradient(0,H-380*u,0,H);g.addColorStop(0,"rgba(0,0,0,0)");g.addColorStop(1,"rgba(0,0,0,.8)");c.fillStyle=g;c.fillRect(0,H-380*u,W,380*u);
+  c.fillStyle="#fff";c.font="300 "+Math.round(62*u)+"px Jost, sans-serif";
+  spaced(c,"WHAT DO YOU SEE",W/2,128*u,6*u);spaced(c,"WHEN YOU LOOK AT ME?",W/2,206*u,6*u);
+  c.fillStyle="#e3161b";c.fillRect(W/2-40*u,236*u,80*u,5*u);
+  c.fillStyle="#fff";c.font="400 "+Math.round(54*u)+"px Jost, sans-serif";
+  const by=H-110*u,title="THE WAY OF THE WARRIOR",sigW=sig?150*u:0,gap=sig?28*u:0,tw=sw(c,title,4*u),sx=(W-(tw+gap+sigW))/2;
+  sl(c,title,sx,by,4*u);if(sig){const sh=sigW*sig.height/sig.width;c.drawImage(sig,sx+tw+gap,by-sh*0.8,sigW,sh)}
+  c.font="400 "+Math.round(28*u)+"px Jost, sans-serif";c.fillStyle="rgba(255,255,255,.8)";spaced(c,"REVOLVER CLUB · PANJIM · 12–20 DEC",W/2,H-56*u,3*u)}
+const sw=(c,t,ls)=>{let w=0;for(let i=0;i<t.length;i++)w+=c.measureText(t[i]).width+(i<t.length-1?ls:0);return w};
+const sl=(c,t,x,y,ls)=>{c.textAlign="left";for(const ch of t){c.fillText(ch,x,y);x+=c.measureText(ch).width+ls}};
+const spaced=(c,t,cx,y,ls)=>sl(c,t,cx-sw(c,t,ls)/2,y,ls);
+function pickMime(){if(!window.MediaRecorder)return null;for(const m of["video/mp4;codecs=avc1","video/mp4","video/webm;codecs=vp9","video/webm"]){try{if(MediaRecorder.isTypeSupported(m))return m}catch(e){}}return null}
+$("rec").onclick=()=>{
+  if(rec){rec.mr.stop();return}
+  const mime=pickMime();if(!mime){wantPhoto=true;return}
+  const c=document.createElement("canvas");c.width=720;c.height=1280;
+  const chunks=[],mr=new MediaRecorder(c.captureStream(30),{mimeType:mime,videoBitsPerSecond:5e6});
+  rec={c,mr};$("rec").classList.add("recording");$("rec").textContent="STOP";
+  mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  mr.onstop=()=>{rec=null;$("rec").classList.remove("recording");$("rec").textContent="REC";show(new Blob(chunks,{type:mime.split(";")[0]}),"video")};
+  mr.start(250);setTimeout(()=>{if(rec&&rec.mr===mr)mr.stop()},20000)};
+$("photo").onclick=()=>{wantPhoto=true};
+function photoNow(){wantPhoto=false;const c=document.createElement("canvas");c.width=1080;c.height=1920;composite(c,1080,1920);c.toBlob(b=>show(b,"photo"),"image/jpeg",0.92)}
+
+let last=null;
+const fileFor=(b,k)=>new File([b],"the-way-of-the-warrior."+(k==="video"?(b.type.includes("mp4")?"mp4":"webm"):"jpg"),{type:b.type||"image/jpeg"});
+function show(b,kind){last={b,kind};const url=URL.createObjectURL(b);
+  $("resImg").hidden=kind==="video";$("resVid").hidden=kind!=="video";
+  if(kind==="video"){$("resVid").src=url;$("resVid").play().catch(()=>{})}else $("resImg").src=url;
+  let can=false;try{can=!!(navigator.canShare&&navigator.canShare({files:[fileFor(b,kind)]}))}catch(e){}
+  $("share").hidden=!can;$("sheetNote").textContent=can?"Share opens your phone's menu, with Instagram and the rest.":"Use Save to keep it.";$("sheet").hidden=false}
+$("share").onclick=()=>last&&navigator.share({files:[fileFor(last.b,last.kind)]}).catch(()=>{});
+$("save").onclick=()=>{if(!last)return;const a=document.createElement("a");a.href=URL.createObjectURL(last.b);a.download=fileFor(last.b,last.kind).name;document.body.appendChild(a);a.click();a.remove()};
+$("close").onclick=()=>{$("sheet").hidden=true;$("resVid").pause()};
+
+$("go").onclick=async()=>{
+  $("go").disabled=true;$("startNote").textContent="Starting the camera…";
+  try{
+    mindar=new MindARThree({container:$("ar"),imageTargetSrc:"media/targets.mind",maxTrack:1,uiScanning:"no",uiLoading:"no",filterMinCF:0.0001,filterBeta:0.001,warmupTolerance:3,missTolerance:8});
+    ({renderer,scene,camera}=mindar);setup();
+    // unlock video playback on iOS inside this tap
+    PIECES.forEach(p=>{p.vid.play().then(()=>p.vid.pause()).catch(()=>{})});
+    await mindar.start();
+    $("start").hidden=true;$("top").hidden=false;$("bar").hidden=false;$("scan").hidden=false;
+    await document.fonts.load("400 40px Jost").catch(()=>{});
+    renderer.setAnimationLoop(()=>{tick(performance.now());renderer.render(scene,camera);if(rec)composite(rec.c,720,1280);if(wantPhoto)photoNow()});
+  }catch(e){console.error(e);$("go").disabled=false;$("startNote").textContent="The camera couldn't start. Check that camera access is allowed for this site, then try again."}
+};
+</script>
+</body>
+</html>
