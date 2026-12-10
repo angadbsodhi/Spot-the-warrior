@@ -137,11 +137,19 @@ function onMotion(e){const r=e.rotationRate;if(!r||r.alpha==null)return;
   gyro=gyro==null?m:gyro*0.7+m*0.3;gyroAt=t;if(gyro>4)stillSince=0;else if(!stillSince)stillSince=t}
 function motionState(now){if(gyro==null||now-gyroAt>500)return"unknown";
   if(stillSince&&now-stillSince>150)return"still";return gyro>15?"moving":"slow"}
-window._motionState=motionState;window._P=PIECES;
+window._motionState=motionState;window._P=PIECES;window._ce=(...a)=>cornerErr(...a);
 function startMotion(){try{
   if(typeof DeviceMotionEvent!=="undefined"&&typeof DeviceMotionEvent.requestPermission==="function")
     DeviceMotionEvent.requestPermission().then(s=>{if(s==="granted")addEventListener("devicemotion",onMotion)}).catch(()=>{});
   else addEventListener("devicemotion",onMotion)}catch(e){}}
+const _m1=new THREE.Matrix4(),_m2=new THREE.Matrix4(),_v=new THREE.Vector3(),_w=new THREE.Vector3();
+function cornerErr(p,H){ // largest on-screen distance (CSS px) between where the tracker says the print's corners are and where we draw them
+  _m1.copy(p.anchor.group.matrixWorld);_m2.compose(H.position,H.quaternion,H.scale);
+  const r=p.h/p.w/2,W=innerWidth/2,Hh=innerHeight/2;let e=0;
+  for(const [x,y] of [[-.5,r],[.5,r],[.5,-r],[-.5,-r]]){
+    _v.set(x,y,0).applyMatrix4(_m1).project(camera);_w.set(x,y,0).applyMatrix4(_m2).project(camera);
+    e=Math.max(e,Math.hypot((_v.x-_w.x)*W,(_v.y-_w.y)*Hh))}
+  return e}
 function tick(now){
   scene.updateMatrixWorld();
   PIECES.forEach(p=>{if(!p.mesh)return;
@@ -164,15 +172,16 @@ function tick(now){
     // for the first second after it appears, follow a little faster so any small leftover offset is corrected quickly
     const early=now-p.foundAt<1000;
     if(p.snap){H.position.copy(_p);H.quaternion.copy(_q);H.scale.copy(_s);p.snap=false;return}
-    const unit=_s.x||1,dp=H.position.distanceTo(_p)/unit,da=H.quaternion.angleTo(_q);
-    const ms=motionState(now);
-    // dead zone and easing depend on whether the phone is really moving
-    const dz=early?0.5:ms==="still"?2.5:ms==="moving"?0.3:ms==="slow"?0.8:1, base=early?0.3:ms==="still"?0.03:ms==="moving"?0.45:0.12, cap=ms==="still"?0.35:0.85;
-    const DP=DEAD_POS*dz,DA=DEAD_ANG*dz;
-    if(dp>DP||da>DA){
-      // small moves ease gently, big moves catch up fast: steady when still, no lag when walking
-      const m=Math.max((dp-DP)/0.06,(da-DA)/0.12),a=Math.min(cap,base+m*0.6);
-      H.position.lerp(_p,a);H.quaternion.slerp(_q,a);H.scale.lerp(_s,a)}
+    // Judge movement the way the eye does: in screen pixels at the print's four corners.
+    // Tiny pixel jitter is ignored, single-frame jumps are thrown away, real moves are followed.
+    const ms=motionState(now),err=cornerErr(p,H);
+    const dead=early?1:ms==="still"?3.5:ms==="moving"?0.6:ms==="slow"?1.5:2;
+    const base=early?0.3:ms==="still"?0.06:ms==="moving"?0.5:0.15, cap=ms==="still"?0.4:0.85;
+    if(err>dead){
+      // a sudden big jump while the phone is still is a tracking glitch: ignore it unless it lasts 3 frames
+      if(ms==="still"&&err>45&&(p.jump=(p.jump||0)+1)<3)return;
+      p.jump=0;const a=Math.min(cap,base+(err-dead)/40);
+      H.position.lerp(_p,a);H.quaternion.slerp(_q,a);H.scale.lerp(_s,a)} else p.jump=0;
   })}
 
 $("sound").onclick=()=>{muted=!muted;PIECES.forEach(p=>p.vid&&(p.vid.muted=muted));$("sound").textContent=muted?"Sound on":"Sound off";if(active)active.vid.play().catch(()=>{})};
