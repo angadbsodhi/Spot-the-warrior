@@ -94,11 +94,15 @@ const PIECES=[
   {id:"smoke", title:"The sword in the smoke", w:6016, h:4016, video:"media/smoke.mp4", poster:"media/smoke-poster.jpg"},
   {id:"forest", title:"The skull-faced warrior", w:720, h:1190, video:"media/forest.mp4", poster:"media/forest-poster.jpg"},
   {id:"poster", title:"What do you see when you look at me?", w:1774, h:2464, video:"media/poster.mp4", poster:"media/poster-poster.jpg", hover:0, inset:1}  /* the video IS the poster, so it sits flush on the print: any float shows as a double image */,
+  {id:"joy", title:"Joy", w:2064, h:2752, video:"media/joy.mp4", poster:"media/joy-poster.jpg", keyBlack:true},
+  {id:"joy-light", title:"Joy", w:2064, h:2752, video:"media/joy.mp4", poster:"media/joy-poster.jpg", keyBlack:true, noThumb:true}, /* same art printed on white */
+  {id:"sla", title:"Support Living Artists", w:2281, h:2576, video:"media/sla.mp4", poster:"media/sla-poster.jpg"},
+  {id:"gatka", title:"The warrior in the storm", w:1170, h:1773, video:"media/gatka.mp4", poster:"media/gatka-poster.jpg"},,
 ];
 
 const $=id=>document.getElementById(id);
 let mindar,renderer,scene,camera,active=null,muted=true;
-PIECES.forEach(p=>{const i=document.createElement("img");i.src=p.poster;i.alt=p.title;$("thumbs").appendChild(i)});
+PIECES.forEach(p=>{if(p.noThumb)return;const i=document.createElement("img");i.src=p.poster;i.alt=p.title;$("thumbs").appendChild(i)});
 
 function makeVideo(src){const v=document.createElement("video");v.src=src;v.loop=true;v.muted=true;v.playsInline=true;v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","");v.crossOrigin="anonymous";v.preload="auto";return v}
 
@@ -120,7 +124,10 @@ function setup(){
     p.holder=new THREE.Group();p.holder.visible=false;scene.add(p.holder);
     p.shadow=new THREE.Mesh(new THREE.PlaneGeometry(1.12,h*1.08),new THREE.MeshBasicMaterial({map:sh,transparent:true,opacity:0,depthWrite:false}));
     p.shadow.position.set(0.012,-0.018,0.001);p.holder.add(p.shadow);
-    p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(p.inset||INSET,h*(p.inset||INSET)),new THREE.MeshBasicMaterial({map:t,transparent:true,opacity:0}));
+    const mat=new THREE.MeshBasicMaterial({map:t,transparent:true,opacity:0});
+    // videos made on a black background: make the black see-through so only the artwork floats over the print
+    if(p.keyBlack){mat.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace("#include <map_fragment>","#include <map_fragment>\n diffuseColor.a*=smoothstep(0.004,0.025,max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)));")};p.shadow.visible=false}
+    p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(p.inset||INSET,h*(p.inset||INSET)),mat);
     p.mesh.position.z=p.hover??HOVER;if(p.hover===0)p.shadow.visible=false;p.holder.add(p.mesh);
     anchor.onTargetFound=()=>{if(paused){anchor.visible=false;return}active=p;const now=performance.now();const fresh=!p.lostAt||now-p.lostAt>1500;
       // don't show the video until the lock has settled: the first few poses after a find are often a bit off
@@ -272,7 +279,7 @@ function watchRotation(){
 $("go").onclick=async()=>{
   $("go").disabled=true;$("startNote").textContent="Starting the camera…";
   try{
-    mindar=new MindARThree({container:$("ar"),imageTargetSrc:"media/targets.mind?v=6",maxTrack:1,uiScanning:"no",uiLoading:"no",filterMinCF:0.0001,filterBeta:12,warmupTolerance:5,missTolerance:10});
+    mindar=new MindARThree({container:$("ar"),imageTargetSrc:"media/targets.mind?v=10",maxTrack:1,uiScanning:"no",uiLoading:"no",filterMinCF:0.0001,filterBeta:12,warmupTolerance:5,missTolerance:10});
     ({renderer,scene,camera}=mindar);setup();
     // unlock video playback on iOS inside this tap
     PIECES.forEach(p=>{p.vid.play().then(()=>p.vid.pause()).catch(()=>{})});
