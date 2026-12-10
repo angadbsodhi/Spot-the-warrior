@@ -165,12 +165,15 @@ function shapeFor(longSide){const b=$("ar").getBoundingClientRect(),land=b.width
   sh=Math.round(longSide*r/2)*2;return land?[longSide,sh]:[sh,longSide]}
 function composite(c,W,H){
   // the capture is exactly what is on screen, in the same shape: tall when the phone is upright, wide when it is turned
-  const x=c.getContext("2d"),box=$("ar").getBoundingClientRect(),s=W/box.width;
+  // A clip keeps the shape it started in. If the phone turns mid-clip, the new view is scaled to fill that shape (centre crop),
+  // and while the camera restarts the last good frame is held, so the clip never stops or squashes.
+  const x=c.getContext("2d"),box=$("ar").getBoundingClientRect(),v=$("ar").querySelector("video");
+  if(!v||!v.videoWidth||v.readyState<2||restarting)return false;
+  const s=Math.max(W/box.width,H/box.height),ox=(W-box.width*s)/2,oy=(H-box.height*s)/2;
   x.fillStyle="#000";x.fillRect(0,0,W,H);
-  const v=$("ar").querySelector("video");
-  if(v&&v.videoWidth){const r=v.getBoundingClientRect();x.drawImage(v,(r.left-box.left)*s,(r.top-box.top)*s,r.width*s,r.height*s)}
-  const g=renderer.domElement,gr=g.getBoundingClientRect();x.drawImage(g,(gr.left-box.left)*s,(gr.top-box.top)*s,gr.width*s,gr.height*s);
-  drawFrame(x,W,H)}
+  {const r=v.getBoundingClientRect();x.drawImage(v,ox+(r.left-box.left)*s,oy+(r.top-box.top)*s,r.width*s,r.height*s)}
+  const g=renderer.domElement,gr=g.getBoundingClientRect();x.drawImage(g,ox+(gr.left-box.left)*s,oy+(gr.top-box.top)*s,gr.width*s,gr.height*s);
+  drawFrame(x,W,H);return true}
 function drawFrame(c,W,H){
   const u=Math.min(W,H)/1080*(W>H?0.8:1);
   let g=c.createLinearGradient(0,0,0,330*u);g.addColorStop(0,"rgba(0,0,0,.72)");g.addColorStop(1,"rgba(0,0,0,0)");c.fillStyle=g;c.fillRect(0,0,W,330*u);
@@ -196,7 +199,7 @@ $("rec").onclick=()=>{
   mr.onstop=()=>{rec=null;$("rec").classList.remove("recording");$("rec").textContent="REC";show(new Blob(chunks,{type:mime.split(";")[0]}),"video")};
   mr.start(250);setTimeout(()=>{if(rec&&rec.mr===mr)mr.stop()},20000)};
 $("photo").onclick=()=>{wantPhoto=true};
-function photoNow(){wantPhoto=false;const c=document.createElement("canvas");[c.width,c.height]=shapeFor(1920);composite(c,c.width,c.height);c.toBlob(b=>show(b,"photo"),"image/jpeg",0.92)}
+function photoNow(){const c=document.createElement("canvas");[c.width,c.height]=shapeFor(1920);if(!composite(c,c.width,c.height))return;wantPhoto=false;c.toBlob(b=>show(b,"photo"),"image/jpeg",0.92)}
 
 let last=null;
 const fileFor=(b,k)=>new File([b],"the-way-of-the-warrior."+(k==="video"?(b.type.includes("mp4")?"mp4":"webm"):"jpg"),{type:b.type||"image/jpeg"});
@@ -212,9 +215,10 @@ $("close").onclick=()=>{$("sheet").hidden=true;$("resVid").pause()};
 /* Turning the phone changes the camera picture's shape, which MindAR can't follow on its own.
    So when the phone turns, restart the camera; the photo is found again within a second. */
 let landscape=innerWidth>innerHeight,restarting=false,rotT=null,paused=false;
-function hideAll(){paused=true;if(rec)rec.mr.stop();   // a clip ends when the phone turns, so each clip keeps one shape
+function hideAll(){paused=true;   // a clip keeps recording through the turn (see composite)
   PIECES.forEach(p=>{p.vid&&p.vid.pause();if(p.holder)p.holder.visible=false;p.lostAt=0});active=null;
-  mindar.anchors.forEach(a=>{a.visible=false;a.group.visible=false});$("turn").hidden=false;$("scan").hidden=true;$("sound").hidden=true}
+  mindar.anchors.forEach(a=>{a.visible=false;a.group.visible=false});$("turn").querySelector("span").textContent=rec?"Still recording. Point at the photo again and it comes back.":"Hold it steady and point at the photo again";
+  $("turn").hidden=false;$("scan").hidden=true;$("sound").hidden=true}
 async function restartTracking(){
   restarting=true;
   try{mindar.stop()}catch(e){}
