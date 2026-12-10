@@ -117,7 +117,9 @@ function setup(){
     p.shadow.position.set(0.012,-0.018,0.001);p.holder.add(p.shadow);
     p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(INSET,h*INSET),new THREE.MeshBasicMaterial({map:t,transparent:true,opacity:0}));
     p.mesh.position.z=HOVER;p.holder.add(p.mesh);
-    anchor.onTargetFound=()=>{if(paused){anchor.visible=false;return}active=p;const now=performance.now();if(!p.lostAt||now-p.lostAt>1500){p.vid.currentTime=0;p.foundAt=now}p.snap=true;p.vid.muted=muted;p.vid.play().catch(()=>{});
+    anchor.onTargetFound=()=>{if(paused){anchor.visible=false;return}active=p;const now=performance.now();const fresh=!p.lostAt||now-p.lostAt>1500;
+      // don't show the video until the lock has settled: the first few poses after a find are often a bit off
+      p.settling=true;p.stable=0;p.seenAt=now;p.need=fresh?8:4;p.fresh=fresh;if(fresh){p.vid.currentTime=0;p.foundAt=0}p.snap=true;p.vid.muted=muted;p.vid.play().catch(()=>{});
       $("scan").hidden=true;$("sound").hidden=false;$("topText").innerHTML="<b>"+p.title+"</b>Hit REC to film it coming alive."};
     anchor.onTargetLost=()=>{p.lostAt=performance.now();p.vid.pause();if(active===p)active=null;$("scan").hidden=false;$("topText").innerHTML="<b>Lost it</b>Point back at the photo."};
   })}
@@ -130,7 +132,7 @@ function onMotion(e){const r=e.rotationRate;if(!r||r.alpha==null)return;
   gyro=gyro==null?m:gyro*0.7+m*0.3;gyroAt=t;if(gyro>4)stillSince=0;else if(!stillSince)stillSince=t}
 function motionState(now){if(gyro==null||now-gyroAt>500)return"unknown";
   if(stillSince&&now-stillSince>150)return"still";return gyro>15?"moving":"slow"}
-window._motionState=motionState;
+window._motionState=motionState;window._P=PIECES;
 function startMotion(){try{
   if(typeof DeviceMotionEvent!=="undefined"&&typeof DeviceMotionEvent.requestPermission==="function")
     DeviceMotionEvent.requestPermission().then(s=>{if(s==="granted")addEventListener("devicemotion",onMotion)}).catch(()=>{});
@@ -138,16 +140,27 @@ function startMotion(){try{
 function tick(now){
   scene.updateMatrixWorld();
   PIECES.forEach(p=>{if(!p.mesh)return;
-    const on=active===p,k=p.foundAt?Math.min(1,(now-p.foundAt)/600):0;
+    const on=active===p;
+    if(on&&p.settling){
+      // wait until the tracked pose holds still for a few frames in a row (or 1.5 s at most), then fade in
+      p.anchor.group.matrixWorld.decompose(_p,_q,_s);
+      if(p.prevP){const u=_s.x||1,dp=p.prevP.distanceTo(_p)/u,da=p.prevQ.angleTo(_q);p.stable=(dp<0.008&&da<0.015)?p.stable+1:0}
+      p.prevP=(p.prevP||new THREE.Vector3()).copy(_p);p.prevQ=(p.prevQ||new THREE.Quaternion()).copy(_q);
+      p.holder.position.copy(_p);p.holder.quaternion.copy(_q);p.holder.scale.copy(_s);
+      if(p.stable>=p.need||now-p.seenAt>1500){p.settling=false;p.prevP=null;if(p.fresh||!p.foundAt){p.vid.currentTime=0;p.foundAt=now}}
+      else{p.mesh.material.opacity=0;p.shadow.material.opacity=0;p.holder.visible=false;return}}
+    const k=p.foundAt?Math.min(1,(now-p.foundAt)/500):0;
     p.mesh.material.opacity=on?k:0;p.shadow.material.opacity=on?0.45*k:0;p.holder.visible=on;
     if(!on)return;
     p.anchor.group.matrixWorld.decompose(_p,_q,_s);
     const H=p.holder;
+    // for the first second after it appears, follow a little faster so any small leftover offset is corrected quickly
+    const early=now-p.foundAt<1000;
     if(p.snap){H.position.copy(_p);H.quaternion.copy(_q);H.scale.copy(_s);p.snap=false;return}
     const unit=_s.x||1,dp=H.position.distanceTo(_p)/unit,da=H.quaternion.angleTo(_q);
     const ms=motionState(now);
     // dead zone and easing depend on whether the phone is really moving
-    const dz=ms==="still"?2.5:ms==="moving"?0.3:ms==="slow"?0.8:1, base=ms==="still"?0.05:ms==="moving"?0.45:0.12, cap=ms==="still"?0.35:0.85;
+    const dz=early?0.5:ms==="still"?2.5:ms==="moving"?0.3:ms==="slow"?0.8:1, base=early?0.3:ms==="still"?0.05:ms==="moving"?0.45:0.12, cap=ms==="still"?0.35:0.85;
     const DP=DEAD_POS*dz,DA=DEAD_ANG*dz;
     if(dp>DP||da>DA){
       // small moves ease gently, big moves catch up fast: steady when still, no lag when walking
