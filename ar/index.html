@@ -20,8 +20,8 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:
 .shutter{width:72px;height:72px;border-radius:50%;border:4px solid var(--fg);background:var(--red);color:#fff;font:500 12px var(--display);letter-spacing:.08em;cursor:pointer}
 .shutter.recording{animation:pulse 1s infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 10px rgba(227,22,27,.25)}}
-.scan{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:4}
-.scan .box{width:56vw;max-width:260px;aspect-ratio:2/3;border:2px solid rgba(255,255,255,.85);border-radius:14px;position:relative;box-shadow:0 0 0 2000px rgba(0,0,0,.25)}
+.scan{position:fixed;inset:0;pointer-events:none;z-index:4}
+.scan .box{position:absolute;left:16px;right:16px;bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 .scan .box img{position:absolute;inset:10%;width:80%;height:80%;object-fit:contain;opacity:.35}
 .scan p{position:absolute;left:0;right:0;bottom:-48px;text-align:center;margin:0;font-size:14px}
 .start{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;padding:24px 16px;z-index:10;text-align:center}
@@ -45,7 +45,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:
   <a class="ctl" href="../" style="display:grid;place-items:center;text-decoration:none">Card</a>
   <p id="topText"><b>AR test</b>Point at the poster.</p>
 </div>
-<div class="scan" id="scan" hidden><div class="box"><img src="assets/figure.webp" alt=""><p>Find the poster and fill the frame with it</p></div></div>
+<div class="scan" id="scan" hidden><div class="box"><p>Point your camera at the poster</p></div></div>
 <div class="bar" id="bar" hidden>
   <button class="ctl" id="photo" type="button">Photo</button>
   <button class="shutter" id="rec" type="button" aria-label="Record video">REC</button>
@@ -150,18 +150,18 @@ function animate(now){
 /* ---------- capture: composite camera video + 3D + frame into 9:16 ---------- */
 let sig=null;{const i=new Image();i.onload=()=>sig=i;i.src="assets/sig.png"}
 let rec=null;
+function shapeFor(longSide){const b=$("ar").getBoundingClientRect(),land=b.width>b.height,r=land?b.height/b.width:b.width/b.height,
+  sh=Math.round(longSide*r/2)*2;return land?[longSide,sh]:[sh,longSide]}
 function composite(c,W,H){
-  const x=c.getContext("2d"),box=$("ar").getBoundingClientRect();
-  // crop the full-screen view to 9:16, centred
-  let cw=box.width,ch=box.height;if(ch/cw>16/9)ch=cw*16/9;else cw=ch*9/16;
-  const ox=(box.width-cw)/2,oy=(box.height-ch)/2,s=W/cw;
+  // the capture is exactly what is on screen, in the same shape: tall when the phone is upright, wide when it is turned
+  const x=c.getContext("2d"),box=$("ar").getBoundingClientRect(),s=W/box.width;
   x.fillStyle="#000";x.fillRect(0,0,W,H);
   const v=$("ar").querySelector("video");
-  if(v&&v.videoWidth){const r=v.getBoundingClientRect();x.drawImage(v,(r.left-box.left-ox)*s,(r.top-box.top-oy)*s,r.width*s,r.height*s)}
-  const g=renderer.domElement,gr=g.getBoundingClientRect();x.drawImage(g,(gr.left-box.left-ox)*s,(gr.top-box.top-oy)*s,gr.width*s,gr.height*s);
+  if(v&&v.videoWidth){const r=v.getBoundingClientRect();x.drawImage(v,(r.left-box.left)*s,(r.top-box.top)*s,r.width*s,r.height*s)}
+  const g=renderer.domElement,gr=g.getBoundingClientRect();x.drawImage(g,(gr.left-box.left)*s,(gr.top-box.top)*s,gr.width*s,gr.height*s);
   drawFrame(x,W,H)}
 function drawFrame(c,W,H){
-  const u=H/1920;
+  const u=Math.min(W,H)/1080*(W>H?0.8:1);
   let g=c.createLinearGradient(0,0,0,330*u);g.addColorStop(0,"rgba(0,0,0,.72)");g.addColorStop(1,"rgba(0,0,0,0)");c.fillStyle=g;c.fillRect(0,0,W,330*u);
   g=c.createLinearGradient(0,H-380*u,0,H);g.addColorStop(0,"rgba(0,0,0,0)");g.addColorStop(1,"rgba(0,0,0,.8)");c.fillStyle=g;c.fillRect(0,H-380*u,W,380*u);
   c.fillStyle="#fff";c.textAlign="center";c.font="300 "+Math.round(62*u)+"px Jost, sans-serif";
@@ -179,7 +179,7 @@ function pickMime(){if(!window.MediaRecorder)return null;for(const m of["video/m
 $("rec").onclick=()=>{
   if(rec){rec.mr.stop();return}
   const mime=pickMime();if(!mime){takePhoto();return}
-  const c=document.createElement("canvas");c.width=720;c.height=1280;composite(c,720,1280);
+  const c=document.createElement("canvas");[c.width,c.height]=shapeFor(1280);composite(c,720,1280);
   const chunks=[],mr=new MediaRecorder(c.captureStream(30),{mimeType:mime,videoBitsPerSecond:5e6});
   rec={c,mr,start:performance.now()};$("rec").classList.add("recording");$("rec").textContent="STOP";
   mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
@@ -187,7 +187,7 @@ $("rec").onclick=()=>{
   mr.start(250);setTimeout(()=>{if(rec&&rec.mr===mr)mr.stop()},15000)};
 let wantPhoto=false;
 function takePhoto(){wantPhoto=true}
-function photoNow(){wantPhoto=false;const c=document.createElement("canvas");c.width=1080;c.height=1920;composite(c,1080,1920);c.toBlob(b=>show(b,"photo"),"image/jpeg",0.92)}
+function photoNow(){wantPhoto=false;const c=document.createElement("canvas");[c.width,c.height]=shapeFor(1920);composite(c,c.width,c.height);c.toBlob(b=>show(b,"photo"),"image/jpeg",0.92)}
 $("photo").onclick=takePhoto;
 function restart(){fighterKey=FIGHTERS[Math.floor(Math.random()*FIGHTERS.length)];seqStart=performance.now()}
 $("replay").onclick=restart;
@@ -213,10 +213,10 @@ $("go").onclick=async()=>{
     anchor.onTargetFound=()=>{found=true;$("scan").hidden=true;$("topText").innerHTML="<b>You found him</b>Move around. Hit REC to film him stepping out.";if(seqStart<0)restart()};
     anchor.onTargetLost=()=>{found=false;$("scan").hidden=false;$("topText").innerHTML="<b>Lost him</b>Point back at the poster."};
     await mindar.start();
-    {let land=innerWidth>innerHeight,busy=false,t=null;const chk=()=>{clearTimeout(t);t=setTimeout(async()=>{const n=innerWidth>innerHeight;if(n===land||busy||rec)return;land=n;busy=true;try{mindar.stop();mindar.anchors.forEach(a=>{a.visible=false;a.group.visible=false});await mindar.start();mindar.resize()}catch(e){}busy=false},500)};addEventListener("resize",chk);addEventListener("orientationchange",chk)}
+    {let land=innerWidth>innerHeight,busy=false,t=null;const chk=()=>{clearTimeout(t);t=setTimeout(async()=>{const n=innerWidth>innerHeight;if(n===land||busy)return;if(rec)rec.mr.stop();land=n;busy=true;try{mindar.stop();mindar.anchors.forEach(a=>{a.visible=false;a.group.visible=false});await mindar.start();mindar.resize()}catch(e){}busy=false},500)};addEventListener("resize",chk);addEventListener("orientationchange",chk)}
     $("start").hidden=true;$("top").hidden=false;$("bar").hidden=false;$("scan").hidden=false;
     await document.fonts.load("500 40px Jost").catch(()=>{});
-    renderer.setAnimationLoop(()=>{const now=performance.now();if(seqStart>=0)animate(now);renderer.render(scene,camera);if(rec)composite(rec.c,720,1280);if(wantPhoto)photoNow()});
+    renderer.setAnimationLoop(()=>{const now=performance.now();if(seqStart>=0)animate(now);renderer.render(scene,camera);if(rec)composite(rec.c,rec.c.width,rec.c.height);if(wantPhoto)photoNow()});
   }catch(e){console.error(e);$("go").disabled=false;$("startNote").textContent="The camera couldn't start. Check that camera access is allowed for this site, then try again."}
 };
 </script>
