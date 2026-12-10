@@ -92,7 +92,7 @@ const PIECES=[
   {id:"tree", title:"The warrior and the tree", w:5611, h:3854, video:"media/tree.mp4", poster:"media/tree-poster.jpg"},
   {id:"smoke", title:"The sword in the smoke", w:6016, h:4016, video:"media/smoke.mp4", poster:"media/smoke-poster.jpg"},
   {id:"forest", title:"The skull-faced warrior", w:720, h:1190, video:"media/forest.mp4", poster:"media/forest-poster.jpg"},
-  {id:"poster", title:"What do you see when you look at me?", w:1774, h:2464, video:"media/poster.mp4", poster:"media/poster-poster.jpg"},
+  {id:"poster", title:"What do you see when you look at me?", w:1774, h:2464, video:"media/poster.mp4", poster:"media/poster-poster.jpg", hover:0, inset:1}  /* the video IS the poster, so it sits flush on the print: any float shows as a double image */,
 ];
 
 const $=id=>document.getElementById(id);
@@ -119,8 +119,8 @@ function setup(){
     p.holder=new THREE.Group();p.holder.visible=false;scene.add(p.holder);
     p.shadow=new THREE.Mesh(new THREE.PlaneGeometry(1.12,h*1.08),new THREE.MeshBasicMaterial({map:sh,transparent:true,opacity:0,depthWrite:false}));
     p.shadow.position.set(0.012,-0.018,0.001);p.holder.add(p.shadow);
-    p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(INSET,h*INSET),new THREE.MeshBasicMaterial({map:t,transparent:true,opacity:0}));
-    p.mesh.position.z=HOVER;p.holder.add(p.mesh);
+    p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(p.inset||INSET,h*(p.inset||INSET)),new THREE.MeshBasicMaterial({map:t,transparent:true,opacity:0}));
+    p.mesh.position.z=p.hover??HOVER;if(p.hover===0)p.shadow.visible=false;p.holder.add(p.mesh);
     anchor.onTargetFound=()=>{if(paused){anchor.visible=false;return}active=p;const now=performance.now();const fresh=!p.lostAt||now-p.lostAt>1500;
       // don't show the video until the lock has settled: the first few poses after a find are often a bit off
       p.settling=true;p.stable=0;p.seenAt=now;p.need=fresh?8:4;p.fresh=fresh;if(fresh){p.vid.currentTime=0;p.foundAt=0}p.snap=true;p.vid.muted=muted;p.vid.play().catch(()=>{});
@@ -164,7 +164,7 @@ function tick(now){
     const unit=_s.x||1,dp=H.position.distanceTo(_p)/unit,da=H.quaternion.angleTo(_q);
     const ms=motionState(now);
     // dead zone and easing depend on whether the phone is really moving
-    const dz=early?0.5:ms==="still"?2.5:ms==="moving"?0.3:ms==="slow"?0.8:1, base=early?0.3:ms==="still"?0.05:ms==="moving"?0.45:0.12, cap=ms==="still"?0.35:0.85;
+    const dz=early?0.5:ms==="still"?2.5:ms==="moving"?0.3:ms==="slow"?0.8:1, base=early?0.3:ms==="still"?0.03:ms==="moving"?0.45:0.12, cap=ms==="still"?0.35:0.85;
     const DP=DEAD_POS*dz,DA=DEAD_ANG*dz;
     if(dp>DP||da>DA){
       // small moves ease gently, big moves catch up fast: steady when still, no lag when walking
@@ -260,7 +260,7 @@ $("go").onclick=async()=>{
   startMotion();   // iPhone asks for motion access; it must be asked inside this tap
   $("go").disabled=true;$("startNote").textContent="Starting the camera…";
   try{
-    mindar=new MindARThree({container:$("ar"),imageTargetSrc:"media/targets.mind?v=6",maxTrack:1,uiScanning:"no",uiLoading:"no",filterMinCF:0.0003,filterBeta:15,warmupTolerance:5,missTolerance:10});
+    mindar=new MindARThree({container:$("ar"),imageTargetSrc:"media/targets.mind?v=6",maxTrack:1,uiScanning:"no",uiLoading:"no",filterMinCF:0.0001,filterBeta:12,warmupTolerance:5,missTolerance:10});
     ({renderer,scene,camera}=mindar);setup();
     // unlock video playback on iOS inside this tap
     PIECES.forEach(p=>{p.vid.play().then(()=>p.vid.pause()).catch(()=>{})});
