@@ -207,11 +207,15 @@ $("close").onclick=()=>{$("sheet").hidden=true;$("resVid").pause()};
 $("go").onclick=async()=>{
   $("go").disabled=true;$("startNote").textContent="Starting the camera…";
   try{
-    mindar=new MindARThree({container:$("ar"),imageTargetSrc:"assets/poster.mind",uiScanning:"no",uiLoading:"no",filterMinCF:0.0005,filterBeta:20,warmupTolerance:3,missTolerance:8});
+    mindar=new MindARThree({container:$("ar"),imageTargetSrc:"assets/poster.mind?v=2",uiScanning:"no",uiLoading:"no",filterMinCF:0.0005,filterBeta:20,warmupTolerance:3,missTolerance:8});
     ({renderer,scene,camera}=mindar);
-    anchor=mindar.addAnchor(0);buildScene();
-    anchor.onTargetFound=()=>{found=true;$("scan").hidden=true;$("topText").innerHTML="<b>You found him</b>Move around. Hit REC to film him stepping out.";if(seqStart<0)restart()};
-    anchor.onTargetLost=()=>{found=false;$("scan").hidden=false;$("topText").innerHTML="<b>Lost him</b>Point back at the poster."};
+    // target 0 = the poster as printed, target 1 = the same art in negative (light print on a dark t-shirt or background)
+    const anchors=[mindar.addAnchor(0),mindar.addAnchor(1)];anchor=anchors[0];buildScene();
+    const kids=[...anchors[0].group.children];
+    anchors.forEach(a=>{
+      a.onTargetFound=()=>{if(a.group!==kids[0].parent)kids.forEach(k=>a.group.add(k));anchor=a;
+        found=true;$("scan").hidden=true;$("topText").innerHTML="<b>You found him</b>Move around. Hit REC to film him stepping out.";if(seqStart<0)restart()};
+      a.onTargetLost=()=>{found=false;$("scan").hidden=false;$("topText").innerHTML="<b>Lost him</b>Point back at the poster."}});
     await mindar.start();
     {let land=innerWidth>innerHeight,busy=false,t=null;const chk=()=>{clearTimeout(t);t=setTimeout(async()=>{const n=innerWidth>innerHeight;if(n===land||busy)return;if(rec)rec.mr.stop();land=n;busy=true;try{mindar.stop();mindar.anchors.forEach(a=>{a.visible=false;a.group.visible=false});await mindar.start();mindar.resize()}catch(e){}busy=false},500)};addEventListener("resize",chk);addEventListener("orientationchange",chk)}
     $("start").hidden=true;$("top").hidden=false;$("bar").hidden=false;$("scan").hidden=false;
