@@ -52,6 +52,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:
 <div class="turnmsg" id="turn" hidden><div><b>You turned the phone</b><span>Hold it steady and point at the photo again</span></div></div>
 <div class="scan" id="scan" hidden><div class="box"><p>Point your camera at a photo</p></div></div>
 <button class="ctl sound" id="sound" type="button" hidden>Sound on</button>
+<button class="ctl" id="tapPlay" type="button" hidden style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6">Tap to bring it alive</button>
 <div class="bar" id="bar" hidden>
   <button class="ctl" id="photo" type="button">Photo</button>
   <button class="shutter" id="rec" type="button" aria-label="Record video">REC</button>
@@ -153,6 +154,8 @@ function tick(now){
       p.holder.position.copy(_p);p.holder.quaternion.copy(_q);p.holder.scale.copy(_s);
       if(p.stable>=p.need||now-p.seenAt>1500){p.settling=false;p.prevP=null;if(p.fresh||!p.foundAt){p.vid.currentTime=0;p.foundAt=now}}
       else{p.mesh.material.opacity=0;p.shadow.material.opacity=0;p.holder.visible=false;return}}
+    // safety net: if the phone refused to start the video (e.g. Low Power Mode), keep trying and offer a tap
+    if(on&&p.vid.paused&&!paused&&(!p.tryAt||now-p.tryAt>1000)){p.tryAt=now;p.vid.play().then(()=>{$("tapPlay").hidden=true}).catch(()=>{$("tapPlay").hidden=false})}
     const k=p.foundAt?Math.min(1,(now-p.foundAt)/500):0;
     p.mesh.material.opacity=on?k:0;p.shadow.material.opacity=on?0.45*k:0;p.holder.visible=on;
     if(!on)return;
@@ -173,6 +176,7 @@ function tick(now){
   })}
 
 $("sound").onclick=()=>{muted=!muted;PIECES.forEach(p=>p.vid&&(p.vid.muted=muted));$("sound").textContent=muted?"Sound on":"Sound off";if(active)active.vid.play().catch(()=>{})};
+$("tapPlay").onclick=()=>{$("tapPlay").hidden=true;PIECES.forEach(p=>p.vid&&p.vid.play().then(()=>{if(active!==p)p.vid.pause()}).catch(()=>{}))};
 $("replay").onclick=()=>{if(active){active.vid.currentTime=0;active.foundAt=performance.now();active.vid.play().catch(()=>{})}};
 
 /* ---------- capture: camera + AR + frame, cropped to 9:16 ---------- */
@@ -257,13 +261,13 @@ function watchRotation(){
     clearTimeout(rotT);rotT=setTimeout(()=>{if(!restarting)restartTracking()},900)};
   addEventListener("resize",check);if(screen.orientation)screen.orientation.addEventListener("change",check);addEventListener("orientationchange",check)}
 $("go").onclick=async()=>{
-  startMotion();   // iPhone asks for motion access; it must be asked inside this tap
   $("go").disabled=true;$("startNote").textContent="Starting the camera…";
   try{
     mindar=new MindARThree({container:$("ar"),imageTargetSrc:"media/targets.mind?v=6",maxTrack:1,uiScanning:"no",uiLoading:"no",filterMinCF:0.0001,filterBeta:12,warmupTolerance:5,missTolerance:10});
     ({renderer,scene,camera}=mindar);setup();
     // unlock video playback on iOS inside this tap
     PIECES.forEach(p=>{p.vid.play().then(()=>p.vid.pause()).catch(()=>{})});
+    startMotion();   // after the video unlock: asking for motion access can use up this tap on iPhone
     await mindar.start();
     watchRotation();
     $("start").hidden=true;$("top").hidden=false;$("bar").hidden=false;$("scan").hidden=false;
