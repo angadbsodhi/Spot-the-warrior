@@ -207,7 +207,7 @@ $("close").onclick=()=>{$("sheet").hidden=true;$("resVid").pause()};
 $("go").onclick=async()=>{
   $("go").disabled=true;$("startNote").textContent="Starting the camera…";
   try{
-    mindar=new MindARThree({container:$("ar"),imageTargetSrc:"assets/poster.mind",uiScanning:"no",uiLoading:"no",filterMinCF:0.0001,filterBeta:0.001,warmupTolerance:3,missTolerance:8});
+    mindar=new MindARThree({container:$("ar"),imageTargetSrc:"assets/poster.mind",uiScanning:"no",uiLoading:"no",filterMinCF:0.0005,filterBeta:20,warmupTolerance:3,missTolerance:8});
     ({renderer,scene,camera}=mindar);
     anchor=mindar.addAnchor(0);buildScene();
     anchor.onTargetFound=()=>{found=true;$("scan").hidden=true;$("topText").innerHTML="<b>You found him</b>Move around. Hit REC to film him stepping out.";if(seqStart<0)restart()};

@@ -93,19 +93,42 @@ PIECES.forEach(p=>{const i=document.createElement("img");i.src=p.poster;i.alt=p.
 
 function makeVideo(src){const v=document.createElement("video");v.src=src;v.loop=true;v.muted=true;v.playsInline=true;v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","");v.crossOrigin="anonymous";v.preload="auto";return v}
 
+/* Stability: MindAR's raw pose shakes a little every frame. We copy it onto our own holder,
+   ignore tiny changes (dead zone, so a still phone gives a dead-still layer) and ease larger ones. */
+const HOVER=0.035;            // how far the video floats above the print, as a share of the print's width
+const INSET=0.985;            // video slightly smaller than the print so it never spills past the edges
+const DEAD_POS=0.006, DEAD_ANG=0.012, EASE=0.35;
+const _p=new THREE.Vector3(),_q=new THREE.Quaternion(),_s=new THREE.Vector3();
+function shadowTex(){const c=document.createElement("canvas");c.width=c.height=256;const x=c.getContext("2d");
+  x.filter="blur(14px)";x.fillStyle="rgba(0,0,0,1)";x.fillRect(28,28,200,200);const t=new THREE.CanvasTexture(c);return t}
 function setup(){
+  const sh=shadowTex();
   PIECES.forEach((p,i)=>{
-    const anchor=mindar.addAnchor(i);
+    const anchor=mindar.addAnchor(i);p.anchor=anchor;
     p.vid=makeVideo(p.video);
     const t=new THREE.VideoTexture(p.vid);t.colorSpace=THREE.SRGBColorSpace;
     const h=p.h/p.w;
-    p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,h),new THREE.MeshBasicMaterial({map:t,transparent:true,opacity:0}));
-    p.mesh.position.z=0.001;anchor.group.add(p.mesh);
-    anchor.onTargetFound=()=>{active=p;p.foundAt=performance.now();p.vid.muted=muted;p.vid.play().catch(()=>{});
+    p.holder=new THREE.Group();p.holder.visible=false;scene.add(p.holder);
+    p.shadow=new THREE.Mesh(new THREE.PlaneGeometry(1.12,h*1.08),new THREE.MeshBasicMaterial({map:sh,transparent:true,opacity:0,depthWrite:false}));
+    p.shadow.position.set(0.012,-0.018,0.001);p.holder.add(p.shadow);
+    p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(INSET,h*INSET),new THREE.MeshBasicMaterial({map:t,transparent:true,opacity:0}));
+    p.mesh.position.z=HOVER;p.holder.add(p.mesh);
+    anchor.onTargetFound=()=>{active=p;p.foundAt=performance.now();p.snap=true;p.vid.muted=muted;p.vid.play().catch(()=>{});
       $("scan").hidden=true;$("sound").hidden=false;$("topText").innerHTML="<b>"+p.title+"</b>Hit REC to film it coming alive."};
     anchor.onTargetLost=()=>{p.vid.pause();if(active===p)active=null;$("scan").hidden=false;$("topText").innerHTML="<b>Lost it</b>Point back at the photo."};
   })}
-function tick(now){PIECES.forEach(p=>{if(!p.mesh)return;const k=p.foundAt?Math.min(1,(now-p.foundAt)/600):0;p.mesh.material.opacity=active===p?k:0})}
+function tick(now){
+  scene.updateMatrixWorld();
+  PIECES.forEach(p=>{if(!p.mesh)return;
+    const on=active===p,k=p.foundAt?Math.min(1,(now-p.foundAt)/600):0;
+    p.mesh.material.opacity=on?k:0;p.shadow.material.opacity=on?0.45*k:0;p.holder.visible=on;
+    if(!on)return;
+    p.anchor.group.matrixWorld.decompose(_p,_q,_s);
+    const H=p.holder;
+    if(p.snap){H.position.copy(_p);H.quaternion.copy(_q);H.scale.copy(_s);p.snap=false;return}
+    const unit=_s.x||1,dp=H.position.distanceTo(_p)/unit,da=H.quaternion.angleTo(_q);
+    if(dp>DEAD_POS||da>DEAD_ANG){const a=(dp>0.08||da>0.15)?0.7:EASE;H.position.lerp(_p,a);H.quaternion.slerp(_q,a);H.scale.lerp(_s,a)}
+  })}
 
 $("sound").onclick=()=>{muted=!muted;PIECES.forEach(p=>p.vid&&(p.vid.muted=muted));$("sound").textContent=muted?"Sound on":"Sound off";if(active)active.vid.play().catch(()=>{})};
 $("replay").onclick=()=>{if(active){active.vid.currentTime=0;active.foundAt=performance.now();active.vid.play().catch(()=>{})}};
@@ -163,7 +186,7 @@ $("close").onclick=()=>{$("sheet").hidden=true;$("resVid").pause()};
 $("go").onclick=async()=>{
   $("go").disabled=true;$("startNote").textContent="Starting the camera…";
   try{
-    mindar=new MindARThree({container:$("ar"),imageTargetSrc:"media/targets.mind",maxTrack:1,uiScanning:"no",uiLoading:"no",filterMinCF:0.0001,filterBeta:0.001,warmupTolerance:3,missTolerance:8});
+    mindar=new MindARThree({container:$("ar"),imageTargetSrc:"media/targets.mind",maxTrack:1,uiScanning:"no",uiLoading:"no",filterMinCF:0.0005,filterBeta:20,warmupTolerance:5,missTolerance:10});
     ({renderer,scene,camera}=mindar);setup();
     // unlock video playback on iOS inside this tap
     PIECES.forEach(p=>{p.vid.play().then(()=>p.vid.pause()).catch(()=>{})});
