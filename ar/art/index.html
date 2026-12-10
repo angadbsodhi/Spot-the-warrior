@@ -121,6 +121,20 @@ function setup(){
       $("scan").hidden=true;$("sound").hidden=false;$("topText").innerHTML="<b>"+p.title+"</b>Hit REC to film it coming alive."};
     anchor.onTargetLost=()=>{p.lostAt=performance.now();p.vid.pause();if(active===p)active=null;$("scan").hidden=false;$("topText").innerHTML="<b>Lost it</b>Point back at the photo."};
   })}
+/* Motion sensor: the phone's gyroscope tells us whether the phone itself is moving.
+   Still phone -> any change in the tracked pose is camera noise, so hold the video dead still.
+   Moving phone -> follow fast so the video doesn't lag behind the print. No sensor -> the middle setting. */
+let gyro=null,gyroAt=0,stillSince=0;
+function onMotion(e){const r=e.rotationRate;if(!r||r.alpha==null)return;
+  const m=Math.hypot(r.alpha||0,r.beta||0,r.gamma||0),t=performance.now();
+  gyro=gyro==null?m:gyro*0.7+m*0.3;gyroAt=t;if(gyro>4)stillSince=0;else if(!stillSince)stillSince=t}
+function motionState(now){if(gyro==null||now-gyroAt>500)return"unknown";
+  if(stillSince&&now-stillSince>150)return"still";return gyro>15?"moving":"slow"}
+window._motionState=motionState;
+function startMotion(){try{
+  if(typeof DeviceMotionEvent!=="undefined"&&typeof DeviceMotionEvent.requestPermission==="function")
+    DeviceMotionEvent.requestPermission().then(s=>{if(s==="granted")addEventListener("devicemotion",onMotion)}).catch(()=>{});
+  else addEventListener("devicemotion",onMotion)}catch(e){}}
 function tick(now){
   scene.updateMatrixWorld();
   PIECES.forEach(p=>{if(!p.mesh)return;
@@ -131,9 +145,13 @@ function tick(now){
     const H=p.holder;
     if(p.snap){H.position.copy(_p);H.quaternion.copy(_q);H.scale.copy(_s);p.snap=false;return}
     const unit=_s.x||1,dp=H.position.distanceTo(_p)/unit,da=H.quaternion.angleTo(_q);
-    if(dp>DEAD_POS||da>DEAD_ANG){
+    const ms=motionState(now);
+    // dead zone and easing depend on whether the phone is really moving
+    const dz=ms==="still"?2.5:ms==="moving"?0.3:ms==="slow"?0.8:1, base=ms==="still"?0.05:ms==="moving"?0.45:0.12, cap=ms==="still"?0.35:0.85;
+    const DP=DEAD_POS*dz,DA=DEAD_ANG*dz;
+    if(dp>DP||da>DA){
       // small moves ease gently, big moves catch up fast: steady when still, no lag when walking
-      const m=Math.max((dp-DEAD_POS)/0.06,(da-DEAD_ANG)/0.12),a=Math.min(0.8,0.12+m*0.6);
+      const m=Math.max((dp-DP)/0.06,(da-DA)/0.12),a=Math.min(cap,base+m*0.6);
       H.position.lerp(_p,a);H.quaternion.slerp(_q,a);H.scale.lerp(_s,a)}
   })}
 
@@ -218,6 +236,7 @@ function watchRotation(){
     clearTimeout(rotT);rotT=setTimeout(()=>{if(!restarting)restartTracking()},900)};
   addEventListener("resize",check);if(screen.orientation)screen.orientation.addEventListener("change",check);addEventListener("orientationchange",check)}
 $("go").onclick=async()=>{
+  startMotion();   // iPhone asks for motion access; it must be asked inside this tap
   $("go").disabled=true;$("startNote").textContent="Starting the camera…";
   try{
     mindar=new MindARThree({container:$("ar"),imageTargetSrc:"media/targets.mind",maxTrack:1,uiScanning:"no",uiLoading:"no",filterMinCF:0.0003,filterBeta:15,warmupTolerance:5,missTolerance:10});
