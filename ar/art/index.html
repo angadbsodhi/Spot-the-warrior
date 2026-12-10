@@ -30,6 +30,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:
 .start .ctl{width:100%}
 .thumbs{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .thumbs img{width:64px;height:96px;object-fit:cover;border-radius:4px;opacity:.85}
+.turnmsg{position:fixed;inset:0;z-index:7;display:grid;place-items:center;background:rgba(0,0,0,.78);text-align:center;padding:24px}
+.turnmsg b{display:block;font-weight:400;font-size:22px;letter-spacing:.04em;margin-bottom:8px}
+.turnmsg span{color:var(--muted);font-size:15px}
 .sound{position:fixed;right:16px;bottom:calc(104px + env(safe-area-inset-bottom,0px));z-index:6}
 .sheet{position:fixed;inset:0;height:100%;height:100dvh;box-sizing:border-box;background:#0c0c0c;display:grid;grid-template-rows:1fr auto;gap:12px;padding:calc(12px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));z-index:20}
 .sheet .media{min-height:0;position:relative}
@@ -46,6 +49,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:
   <a class="ctl" href="../../" style="display:grid;place-items:center;text-decoration:none">Card</a>
   <p id="topText"><b>Living photos</b>Point at a photo.</p>
 </div>
+<div class="turnmsg" id="turn" hidden><div><b>You turned the phone</b><span>Hold it steady and point at the photo again</span></div></div>
 <div class="scan" id="scan" hidden><div class="box"><p>Point at a photo and fill the frame with it</p></div></div>
 <button class="ctl sound" id="sound" type="button" hidden>Sound on</button>
 <div class="bar" id="bar" hidden>
@@ -113,7 +117,7 @@ function setup(){
     p.shadow.position.set(0.012,-0.018,0.001);p.holder.add(p.shadow);
     p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(INSET,h*INSET),new THREE.MeshBasicMaterial({map:t,transparent:true,opacity:0}));
     p.mesh.position.z=HOVER;p.holder.add(p.mesh);
-    anchor.onTargetFound=()=>{active=p;const now=performance.now();if(!p.lostAt||now-p.lostAt>1500){p.vid.currentTime=0;p.foundAt=now}p.snap=true;p.vid.muted=muted;p.vid.play().catch(()=>{});
+    anchor.onTargetFound=()=>{if(paused){anchor.visible=false;return}active=p;const now=performance.now();if(!p.lostAt||now-p.lostAt>1500){p.vid.currentTime=0;p.foundAt=now}p.snap=true;p.vid.muted=muted;p.vid.play().catch(()=>{});
       $("scan").hidden=true;$("sound").hidden=false;$("topText").innerHTML="<b>"+p.title+"</b>Hit REC to film it coming alive."};
     anchor.onTargetLost=()=>{p.lostAt=performance.now();p.vid.pause();if(active===p)active=null;$("scan").hidden=false;$("topText").innerHTML="<b>Lost it</b>Point back at the photo."};
   })}
@@ -188,14 +192,28 @@ $("close").onclick=()=>{$("sheet").hidden=true;$("resVid").pause()};
 
 /* Turning the phone changes the camera picture's shape, which MindAR can't follow on its own.
    So when the phone turns, restart the camera; the photo is found again within a second. */
-let landscape=innerWidth>innerHeight,restarting=false,rotT=null;
+let landscape=innerWidth>innerHeight,restarting=false,rotT=null,paused=false;
+function hideAll(){paused=true;PIECES.forEach(p=>{p.vid&&p.vid.pause();if(p.holder)p.holder.visible=false;p.lostAt=0});active=null;
+  mindar.anchors.forEach(a=>{a.visible=false;a.group.visible=false});$("turn").hidden=false;$("scan").hidden=true;$("sound").hidden=true}
+async function restartTracking(){
+  restarting=true;
+  try{mindar.stop()}catch(e){}
+  mindar.anchors.forEach(a=>{a.visible=false;a.group.visible=false});
+  for(let i=0;i<3;i++){
+    try{await mindar.start()}catch(e){console.error(e)}
+    // iOS can hand back the old camera shape for a moment after turning: check it matches the screen, else try again
+    const v=$("ar").querySelector("video"),camLand=v&&v.videoWidth>v.videoHeight,scrLand=innerWidth>innerHeight;
+    if(!v||camLand===scrLand||Math.abs(v.videoWidth-v.videoHeight)<8)break;
+    await new Promise(r=>setTimeout(r,600));try{mindar.stop()}catch(e){}
+  }
+  mindar.resize();$("turn").hidden=true;$("scan").hidden=false;
+  $("topText").innerHTML="<b>Point at the photo again</b>Hold still for a second.";
+  paused=false;restarting=false}
 function watchRotation(){
-  const check=()=>{clearTimeout(rotT);rotT=setTimeout(async()=>{
-    const now=innerWidth>innerHeight;if(now===landscape||restarting||rec)return;landscape=now;restarting=true;
-    PIECES.forEach(p=>{p.vid&&p.vid.pause();if(p.holder)p.holder.visible=false;p.lostAt=0});active=null;
-    $("scan").hidden=false;$("topText").innerHTML="<b>One moment</b>Finding the photo again…";
-    try{mindar.stop();mindar.anchors.forEach(a=>{a.visible=false;a.group.visible=false});await mindar.start();mindar.resize()}catch(e){console.error(e)}
-    if(!active)$("topText").innerHTML="<b>Living photos</b>Point at a photo.";restarting=false},500)};
+  const check=()=>{
+    const now=innerWidth>innerHeight;if(now===landscape)return;landscape=now;
+    hideAll();                                   // the moment the phone turns, the video disappears
+    clearTimeout(rotT);rotT=setTimeout(()=>{if(!restarting)restartTracking()},900)};
   addEventListener("resize",check);if(screen.orientation)screen.orientation.addEventListener("change",check);addEventListener("orientationchange",check)}
 $("go").onclick=async()=>{
   $("go").disabled=true;$("startNote").textContent="Starting the camera…";
