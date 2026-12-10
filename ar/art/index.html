@@ -97,7 +97,7 @@ const PIECES=[
   {id:"joy", title:"Joy", w:2064, h:2752, video:"media/joy.mp4", poster:"media/joy-poster.jpg", keyBlack:true},
   {id:"joy-light", title:"Joy", w:2064, h:2752, video:"media/joy.mp4", poster:"media/joy-poster.jpg", keyBlack:true, noThumb:true}, /* same art printed on white */
   {id:"sla", title:"Support Living Artists", w:2281, h:2576, video:"media/sla.mp4", poster:"media/sla-poster.jpg"},
-  {id:"gatka", title:"The warrior in the storm", w:1170, h:1773, video:"media/gatka.mp4", poster:"media/gatka-poster.jpg"},,
+  {id:"gatka", title:"Sikh Samurai", w:1170, h:1773, video:"media/gatka.mp4", poster:"media/gatka-poster.jpg"},,
 ];
 
 const $=id=>document.getElementById(id);
@@ -108,8 +108,8 @@ function makeVideo(src){const v=document.createElement("video");v.src=src;v.loop
 
 /* Stability: MindAR's raw pose shakes a little every frame. We copy it onto our own holder,
    ignore tiny changes (dead zone, so a still phone gives a dead-still layer) and ease larger ones. */
-const HOVER=0.035;            // how far the video floats above the print, as a share of the print's width
-const INSET=0.985;            // video slightly smaller than the print so it never spills past the edges
+const HOVER=0;                // flat on the print: floating made every tiny tracking wobble visible against the frame
+const INSET=1;                // same size as the print
 const DEAD_POS=0.012, DEAD_ANG=0.025;
 const _p=new THREE.Vector3(),_q=new THREE.Quaternion(),_s=new THREE.Vector3();
 function shadowTex(){const c=document.createElement("canvas");c.width=c.height=256;const x=c.getContext("2d");
@@ -128,7 +128,7 @@ function setup(){
     // videos made on a black background: make the black see-through so only the artwork floats over the print
     if(p.keyBlack){mat.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace("#include <map_fragment>","#include <map_fragment>\n diffuseColor.a*=smoothstep(0.004,0.025,max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)));")};p.shadow.visible=false}
     p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(p.inset||INSET,h*(p.inset||INSET)),mat);
-    p.mesh.position.z=p.hover??HOVER;if(p.hover===0)p.shadow.visible=false;p.holder.add(p.mesh);
+    p.mesh.position.z=p.hover??HOVER;if(!(p.hover??HOVER))p.shadow.visible=false;p.holder.add(p.mesh);
     anchor.onTargetFound=()=>{if(paused){anchor.visible=false;return}active=p;const now=performance.now();const fresh=!p.lostAt||now-p.lostAt>1500;
       // don't show the video until the lock has settled: the first few poses after a find are often a bit off
       p.settling=true;p.stable=0;p.seenAt=now;p.need=fresh?8:4;p.fresh=fresh;if(fresh){p.vid.currentTime=0;p.foundAt=0}p.snap=true;p.vid.muted=muted;p.vid.play().catch(()=>{});
