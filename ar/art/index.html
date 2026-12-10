@@ -97,7 +97,7 @@ function makeVideo(src){const v=document.createElement("video");v.src=src;v.loop
    ignore tiny changes (dead zone, so a still phone gives a dead-still layer) and ease larger ones. */
 const HOVER=0.035;            // how far the video floats above the print, as a share of the print's width
 const INSET=0.985;            // video slightly smaller than the print so it never spills past the edges
-const DEAD_POS=0.006, DEAD_ANG=0.012, EASE=0.35;
+const DEAD_POS=0.012, DEAD_ANG=0.025;
 const _p=new THREE.Vector3(),_q=new THREE.Quaternion(),_s=new THREE.Vector3();
 function shadowTex(){const c=document.createElement("canvas");c.width=c.height=256;const x=c.getContext("2d");
   x.filter="blur(14px)";x.fillStyle="rgba(0,0,0,1)";x.fillRect(28,28,200,200);const t=new THREE.CanvasTexture(c);return t}
@@ -113,9 +113,9 @@ function setup(){
     p.shadow.position.set(0.012,-0.018,0.001);p.holder.add(p.shadow);
     p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(INSET,h*INSET),new THREE.MeshBasicMaterial({map:t,transparent:true,opacity:0}));
     p.mesh.position.z=HOVER;p.holder.add(p.mesh);
-    anchor.onTargetFound=()=>{active=p;p.foundAt=performance.now();p.snap=true;p.vid.muted=muted;p.vid.play().catch(()=>{});
+    anchor.onTargetFound=()=>{active=p;const now=performance.now();if(!p.lostAt||now-p.lostAt>1500){p.vid.currentTime=0;p.foundAt=now}p.snap=true;p.vid.muted=muted;p.vid.play().catch(()=>{});
       $("scan").hidden=true;$("sound").hidden=false;$("topText").innerHTML="<b>"+p.title+"</b>Hit REC to film it coming alive."};
-    anchor.onTargetLost=()=>{p.vid.pause();if(active===p)active=null;$("scan").hidden=false;$("topText").innerHTML="<b>Lost it</b>Point back at the photo."};
+    anchor.onTargetLost=()=>{p.lostAt=performance.now();p.vid.pause();if(active===p)active=null;$("scan").hidden=false;$("topText").innerHTML="<b>Lost it</b>Point back at the photo."};
   })}
 function tick(now){
   scene.updateMatrixWorld();
@@ -127,7 +127,10 @@ function tick(now){
     const H=p.holder;
     if(p.snap){H.position.copy(_p);H.quaternion.copy(_q);H.scale.copy(_s);p.snap=false;return}
     const unit=_s.x||1,dp=H.position.distanceTo(_p)/unit,da=H.quaternion.angleTo(_q);
-    if(dp>DEAD_POS||da>DEAD_ANG){const a=(dp>0.08||da>0.15)?0.7:EASE;H.position.lerp(_p,a);H.quaternion.slerp(_q,a);H.scale.lerp(_s,a)}
+    if(dp>DEAD_POS||da>DEAD_ANG){
+      // small moves ease gently, big moves catch up fast: steady when still, no lag when walking
+      const m=Math.max((dp-DEAD_POS)/0.06,(da-DEAD_ANG)/0.12),a=Math.min(0.8,0.12+m*0.6);
+      H.position.lerp(_p,a);H.quaternion.slerp(_q,a);H.scale.lerp(_s,a)}
   })}
 
 $("sound").onclick=()=>{muted=!muted;PIECES.forEach(p=>p.vid&&(p.vid.muted=muted));$("sound").textContent=muted?"Sound on":"Sound off";if(active)active.vid.play().catch(()=>{})};
@@ -183,14 +186,26 @@ $("share").onclick=()=>last&&navigator.share({files:[fileFor(last.b,last.kind)]}
 $("save").onclick=()=>{if(!last)return;const a=document.createElement("a");a.href=URL.createObjectURL(last.b);a.download=fileFor(last.b,last.kind).name;document.body.appendChild(a);a.click();a.remove()};
 $("close").onclick=()=>{$("sheet").hidden=true;$("resVid").pause()};
 
+/* Turning the phone changes the camera picture's shape, which MindAR can't follow on its own.
+   So when the phone turns, restart the camera; the photo is found again within a second. */
+let landscape=innerWidth>innerHeight,restarting=false,rotT=null;
+function watchRotation(){
+  const check=()=>{clearTimeout(rotT);rotT=setTimeout(async()=>{
+    const now=innerWidth>innerHeight;if(now===landscape||restarting||rec)return;landscape=now;restarting=true;
+    PIECES.forEach(p=>{p.vid&&p.vid.pause();if(p.holder)p.holder.visible=false;p.lostAt=0});active=null;
+    $("scan").hidden=false;$("topText").innerHTML="<b>One moment</b>Finding the photo again…";
+    try{mindar.stop();mindar.anchors.forEach(a=>{a.visible=false;a.group.visible=false});await mindar.start();mindar.resize()}catch(e){console.error(e)}
+    if(!active)$("topText").innerHTML="<b>Living photos</b>Point at a photo.";restarting=false},500)};
+  addEventListener("resize",check);if(screen.orientation)screen.orientation.addEventListener("change",check);addEventListener("orientationchange",check)}
 $("go").onclick=async()=>{
   $("go").disabled=true;$("startNote").textContent="Starting the camera…";
   try{
-    mindar=new MindARThree({container:$("ar"),imageTargetSrc:"media/targets.mind",maxTrack:1,uiScanning:"no",uiLoading:"no",filterMinCF:0.0005,filterBeta:20,warmupTolerance:5,missTolerance:10});
+    mindar=new MindARThree({container:$("ar"),imageTargetSrc:"media/targets.mind",maxTrack:1,uiScanning:"no",uiLoading:"no",filterMinCF:0.0003,filterBeta:15,warmupTolerance:5,missTolerance:10});
     ({renderer,scene,camera}=mindar);setup();
     // unlock video playback on iOS inside this tap
     PIECES.forEach(p=>{p.vid.play().then(()=>p.vid.pause()).catch(()=>{})});
     await mindar.start();
+    watchRotation();
     $("start").hidden=true;$("top").hidden=false;$("bar").hidden=false;$("scan").hidden=false;
     await document.fonts.load("400 40px Jost").catch(()=>{});
     renderer.setAnimationLoop(()=>{tick(performance.now());renderer.render(scene,camera);if(rec)composite(rec.c,720,1280);if(wantPhoto)photoNow()});

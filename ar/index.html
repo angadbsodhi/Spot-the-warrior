@@ -213,6 +213,7 @@ $("go").onclick=async()=>{
     anchor.onTargetFound=()=>{found=true;$("scan").hidden=true;$("topText").innerHTML="<b>You found him</b>Move around. Hit REC to film him stepping out.";if(seqStart<0)restart()};
     anchor.onTargetLost=()=>{found=false;$("scan").hidden=false;$("topText").innerHTML="<b>Lost him</b>Point back at the poster."};
     await mindar.start();
+    {let land=innerWidth>innerHeight,busy=false,t=null;const chk=()=>{clearTimeout(t);t=setTimeout(async()=>{const n=innerWidth>innerHeight;if(n===land||busy||rec)return;land=n;busy=true;try{mindar.stop();mindar.anchors.forEach(a=>{a.visible=false;a.group.visible=false});await mindar.start();mindar.resize()}catch(e){}busy=false},500)};addEventListener("resize",chk);addEventListener("orientationchange",chk)}
     $("start").hidden=true;$("top").hidden=false;$("bar").hidden=false;$("scan").hidden=false;
     await document.fonts.load("500 40px Jost").catch(()=>{});
     renderer.setAnimationLoop(()=>{const now=performance.now();if(seqStart>=0)animate(now);renderer.render(scene,camera);if(rec)composite(rec.c,720,1280);if(wantPhoto)photoNow()});
