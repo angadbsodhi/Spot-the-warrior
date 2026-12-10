@@ -586,7 +586,7 @@ function drawFrame(c,W,H){
   spacedLeft(c,title,sx,by,4*u);
   if(sig){var sh=sigW*sig.height/sig.width;c.drawImage(sig,sx+tw+gap,by-sh*0.8,sigW,sh)}
   c.font="400 "+Math.round(28*u)+"px Jost, sans-serif";c.fillStyle="rgba(255,255,255,.8)";c.textAlign="center";
-  spaced(c,"REVOLVER CLUB · PANJIM · 12–20 DEC",W/2,H-56*u,3*u)}
+  spaced(c,"REVOLVER CLUB · PANJIM · 13–20 DEC",W/2,H-56*u,3*u)}
 function spacedWidth(c,t,ls){var w=0;for(var i=0;i<t.length;i++)w+=c.measureText(t[i]).width+(i<t.length-1?ls:0);return w}
 function spacedLeft(c,t,x,y,ls){var a=c.textAlign;c.textAlign="left";for(var i=0;i<t.length;i++){c.fillText(t[i],x,y);x+=c.measureText(t[i]).width+ls}c.textAlign=a}
 function spaced(c,t,cx,y,ls){spacedLeft(c,t,cx-spacedWidth(c,t,ls)/2,y,ls)}
@@ -765,7 +765,7 @@ var posterW=null;
 if(/[?&]test\b/.test(location.search)||!/github\.io$/.test(location.hostname)||dayKey()<CFG.huntStart)$("testPanel").hidden=false; /* testing panel stays visible until launch day */
 $("rvHandle").textContent=$("rvHandle2").textContent=CFG.revolverHandle;
 $("myHandle").textContent=$("myHandle2").textContent=CFG.artistHandle;
-$("huntDates").textContent="The hunt runs from 10 to 20 Dec. The show is at Revolver Club, Panjim, 12 to 20 Dec.";
+$("huntDates").textContent="The hunt runs from 10 to 20 Dec. The show is at Revolver Club, Panjim, 13 to 20 Dec.";
 Promise.all([loadImg(SIG_SRC),loadImg(POSTER_SRC),loadSprites(),document.fonts?document.fonts.load("300 40px Jost").catch(function(){}):null]).then(function(r){
   sig=r[0];if(r[1])posterW={kind:"img",img:r[1],aspect:r[1].width/r[1].height};route()});
 window.addEventListener("resize",resize);

@@ -170,7 +170,7 @@ function drawFrame(c,W,H){
   c.fillStyle="#fff";c.font="400 "+Math.round(54*u)+"px Jost, sans-serif";
   const by=H-110*u,title="THE WAY OF THE WARRIOR",sigW=sig?150*u:0,gap=sig?28*u:0,tw=sw(c,title,4*u),sx=(W-(tw+gap+sigW))/2;
   sl(c,title,sx,by,4*u);if(sig){const sh=sigW*sig.height/sig.width;c.drawImage(sig,sx+tw+gap,by-sh*0.8,sigW,sh)}
-  c.font="400 "+Math.round(28*u)+"px Jost, sans-serif";c.fillStyle="rgba(255,255,255,.8)";spaced(c,"REVOLVER CLUB · PANJIM · 12–20 DEC",W/2,H-56*u,3*u)}
+  c.font="400 "+Math.round(28*u)+"px Jost, sans-serif";c.fillStyle="rgba(255,255,255,.8)";spaced(c,"REVOLVER CLUB · PANJIM · 13–20 DEC",W/2,H-56*u,3*u)}
 const sw=(c,t,ls)=>{let w=0;for(let i=0;i<t.length;i++)w+=c.measureText(t[i]).width+(i<t.length-1?ls:0);return w};
 const sl=(c,t,x,y,ls)=>{c.textAlign="left";for(const ch of t){c.fillText(ch,x,y);x+=c.measureText(ch).width+ls}};
 const spaced=(c,t,cx,y,ls)=>{sl(c,t,cx-sw(c,t,ls)/2,y,ls);c.textAlign="center"};
