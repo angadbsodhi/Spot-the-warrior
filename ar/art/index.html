@@ -97,7 +97,10 @@ const PIECES=[
   {id:"joy", title:"Joy", w:2064, h:2752, video:"media/joy.mp4", poster:"media/joy-poster.jpg", keyBlack:true},
   {id:"joy-light", title:"Joy", w:2064, h:2752, video:"media/joy.mp4", poster:"media/joy-poster.jpg", keyBlack:true, noThumb:true}, /* same art printed on white */
   {id:"sla", title:"Support Living Artists", w:2281, h:2576, video:"media/sla.mp4", poster:"media/sla-poster.jpg"},
-  {id:"gatka", title:"Sikh Samurai", w:1170, h:1773, video:"media/gatka.mp4", poster:"media/gatka-poster.jpg"},,
+  {id:"gatka", title:"Sikh Samurai", w:1170, h:1773, video:"media/gatka.mp4", poster:"media/gatka-poster.jpg"},
+  {id:"ltd", title:"The Way of the Warrior", w:1066, h:1600, video:"media/ltd.mp4", poster:"media/ltd-poster.jpg"},
+  {id:"red", title:"The warrior steps out", w:828, h:850, video:"media/red-warrior.mp4", poster:"media/red-poster.jpg",
+   emerge:{hole:"media/red-hole.png", w:0.5308, h:0.7962, x:-0.0742, y:-0.0136}},
 ];
 
 const $=id=>document.getElementById(id);
@@ -127,11 +130,21 @@ function setup(){
     const mat=new THREE.MeshBasicMaterial({map:t,transparent:true,opacity:0});
     // videos made on a black background: make the black see-through so only the artwork floats over the print
     if(p.keyBlack){mat.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace("#include <map_fragment>","#include <map_fragment>\n diffuseColor.a*=smoothstep(0.004,0.025,max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)));")};p.shadow.visible=false}
+    // "emerge" pieces: the print itself is the background; a cut-out warrior (video with its see-through mask stacked
+    // underneath) steps forward out of a dark void left in the painting, then performs
+    if(p.emerge){const e=p.emerge;
+      mat.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace("#include <map_fragment>",
+        "vec4 cT=texture2D(map,vec2(vMapUv.x,0.5+vMapUv.y*0.5));float aT=pow(texture2D(map,vec2(vMapUv.x,vMapUv.y*0.5)).g,0.4545);"+
+        "diffuseColor*=vec4(cT.rgb/max(aT,0.02),smoothstep(0.1,0.6,aT));")};
+      p.hole=new THREE.Mesh(new THREE.PlaneGeometry(1,h),new THREE.MeshBasicMaterial({map:new THREE.TextureLoader().load(e.hole),transparent:true,opacity:0,depthWrite:false}));
+      p.hole.position.z=0.001;p.holder.add(p.hole);p.shadow.visible=false;
+      p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(e.w,e.h),mat);p.mesh.position.set(e.x,e.y,0.002);p.holder.add(p.mesh)}
+    else{
     p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(p.inset||INSET,h*(p.inset||INSET)),mat);
-    p.mesh.position.z=p.hover??HOVER;if(!(p.hover??HOVER))p.shadow.visible=false;p.holder.add(p.mesh);
+    p.mesh.position.z=p.hover??HOVER;if(!(p.hover??HOVER))p.shadow.visible=false;p.holder.add(p.mesh);}
     anchor.onTargetFound=()=>{if(paused){anchor.visible=false;return}active=p;const now=performance.now();const fresh=!p.lostAt||now-p.lostAt>1500;
       // don't show the video until the lock has settled: the first few poses after a find are often a bit off
-      p.settling=true;p.stable=0;p.seenAt=now;p.need=fresh?8:4;p.fresh=fresh;if(fresh){p.vid.currentTime=0;p.foundAt=0}p.snap=true;p.vid.muted=muted;p.vid.play().catch(()=>{});
+      p.settling=true;p.stable=0;p.seenAt=now;p.need=fresh?8:4;p.fresh=fresh;if(fresh){p.vid.currentTime=0;p.foundAt=0;p.started=false}p.snap=true;p.vid.muted=muted;p.vid.play().catch(()=>{});
       $("scan").hidden=true;$("sound").hidden=false;$("topText").innerHTML="<b>"+p.title+"</b>Hit REC to film it coming alive."};
     anchor.onTargetLost=()=>{p.lostAt=performance.now();p.vid.pause();if(active===p)active=null;$("scan").hidden=false;$("topText").innerHTML="<b>Lost it</b>Point back at the photo."};
   })}
@@ -173,6 +186,9 @@ function tick(now){
     if(on&&p.vid.paused&&!paused&&(!p.tryAt||now-p.tryAt>1000)){p.tryAt=now;p.vid.play().then(()=>{$("tapPlay").hidden=true}).catch(()=>{$("tapPlay").hidden=false})}
     const k=p.foundAt?Math.min(1,(now-p.foundAt)/500):0;
     p.mesh.material.opacity=on?k:0;p.shadow.material.opacity=on?0.45*k:0;p.holder.visible=on;
+    if(on&&p.emerge&&p.foundAt){const t=(now-p.foundAt)/1000,ez=x=>x<0?0:x>1?1:1-Math.pow(1-x,3),u=ez((t-0.5)/1.2);
+      p.mesh.material.opacity=1;p.hole.material.opacity=u;p.mesh.position.z=0.002+0.16*u;p.mesh.scale.setScalar(1+0.06*u);
+      if(t<1.4){if(!p.vid.paused)p.vid.pause();p.vid.currentTime=0;p.tryAt=now}else if(p.vid.paused&&!p.started){p.started=true;p.vid.play().catch(()=>{})}}
     if(!on)return;
     p.anchor.group.matrixWorld.decompose(_p,_q,_s);
     const H=p.holder;
@@ -279,7 +295,7 @@ function watchRotation(){
 $("go").onclick=async()=>{
   $("go").disabled=true;$("startNote").textContent="Starting the camera…";
   try{
-    mindar=new MindARThree({container:$("ar"),imageTargetSrc:"media/targets.mind?v=10",maxTrack:1,uiScanning:"no",uiLoading:"no",filterMinCF:0.0001,filterBeta:12,warmupTolerance:5,missTolerance:10});
+    mindar=new MindARThree({container:$("ar"),imageTargetSrc:"media/targets.mind?v=12",maxTrack:1,uiScanning:"no",uiLoading:"no",filterMinCF:0.0001,filterBeta:12,warmupTolerance:5,missTolerance:10});
     ({renderer,scene,camera}=mindar);setup();
     // unlock video playback on iOS inside this tap
     PIECES.forEach(p=>{p.vid.play().then(()=>p.vid.pause()).catch(()=>{})});
