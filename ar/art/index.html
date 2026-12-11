@@ -40,6 +40,10 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:
 .row{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
 .note{font-size:12px;color:var(--muted);text-align:center;margin:0}
 .start.ready{background:rgba(12,12,12,.72)}
+.follow{display:grid;gap:8px;justify-items:center;margin-top:6px;padding-top:12px;border-top:1px solid rgba(255,255,255,.12);width:100%}
+.follow p{font-size:13px}.follow .row{display:flex;gap:8px;width:100%}.follow .ctl{flex:1;display:grid;place-items:center;text-decoration:none;font-size:12px;height:40px}
+.tagline{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:13px;color:var(--fg)}
+.tagline .ctl{height:36px;font-size:12px;display:grid;place-items:center;text-decoration:none}
 </style>
 <script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/addons/"}}</script>
 </head>
@@ -66,7 +70,11 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:
     <div class="thumbs" id="thumbs"></div>
     <p>Point your camera at one of these photographs and watch it move.</p>
     <button class="ctl primary" id="go" type="button">Open camera</button>
-    <p class="note" id="startNote">For testing, you can show a photo on a laptop screen.</p>
+    <p class="note" id="startNote"></p>
+    <div class="follow">
+      <p>Art by <b>Angad Singh Sodhi</b></p>
+      <div class="row"><a class="ctl" href="https://www.instagram.com/a_n.g_a.d/" target="_blank" rel="noopener">Follow @a_n.g_a.d</a><a class="ctl" href="https://angadsinghsodhi.com" target="_blank" rel="noopener">See more work</a></div>
+    </div>
   </div>
 </div>
 
@@ -79,6 +87,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:
       <button class="ctl" id="close" type="button">Back</button>
     </div>
     <p class="note" id="sheetNote"></p>
+    <div class="tagline"><span>Post it and tag <b>@a_n.g_a.d</b></span><button class="ctl" id="copyTag" type="button">Copy tag</button><a class="ctl" href="https://www.instagram.com/a_n.g_a.d/" target="_blank" rel="noopener">Follow</a></div>
   </div>
 </div>
 
@@ -243,7 +252,7 @@ function drawFrame(c,W,H){
   c.fillStyle="#fff";c.font="400 "+Math.round(54*u)+"px Jost, sans-serif";
   const by=H-110*u,title="THE WAY OF THE WARRIOR",sigW=sig?150*u:0,gap=sig?28*u:0,tw=sw(c,title,4*u),sx=(W-(tw+gap+sigW))/2;
   sl(c,title,sx,by,4*u);if(sig){const sh=sigW*sig.height/sig.width;c.drawImage(sig,sx+tw+gap,by-sh*0.8,sigW,sh)}
-  c.font="400 "+Math.round(28*u)+"px Jost, sans-serif";c.fillStyle="rgba(255,255,255,.8)";spaced(c,"REVOLVER CLUB · PANJIM · 13–20 DEC",W/2,H-56*u,3*u)}
+  c.font="400 "+Math.round(28*u)+"px Jost, sans-serif";c.fillStyle="rgba(255,255,255,.8)";spaced(c,"@a_n.g_a.d  ·  REVOLVER CLUB · PANJIM · 13–20 DEC",W/2,H-56*u,3*u)}
 const sw=(c,t,ls)=>{let w=0;for(let i=0;i<t.length;i++)w+=c.measureText(t[i]).width+(i<t.length-1?ls:0);return w};
 const sl=(c,t,x,y,ls)=>{c.textAlign="left";for(const ch of t){c.fillText(ch,x,y);x+=c.measureText(ch).width+ls}};
 const spaced=(c,t,cx,y,ls)=>sl(c,t,cx-sw(c,t,ls)/2,y,ls);
@@ -267,7 +276,10 @@ function show(b,kind){last={b,kind};const url=URL.createObjectURL(b);
   if(kind==="video"){$("resVid").src=url;$("resVid").play().catch(()=>{})}else $("resImg").src=url;
   let can=false;try{can=!!(navigator.canShare&&navigator.canShare({files:[fileFor(b,kind)]}))}catch(e){}
   $("share").hidden=!can;$("sheetNote").textContent=can?"Share opens your phone's menu, with Instagram and the rest.":"Use Save to keep it.";$("sheet").hidden=false}
-$("share").onclick=()=>last&&navigator.share({files:[fileFor(last.b,last.kind)]}).catch(()=>{});
+const TAG="@a_n.g_a.d #TheWayOfTheWarrior";
+function copyTag(){return navigator.clipboard?navigator.clipboard.writeText(TAG).then(()=>{$("sheetNote").textContent="Tag copied. Paste it in your caption.";return true}).catch(()=>false):Promise.resolve(false)}
+$("copyTag").onclick=()=>copyTag();
+$("share").onclick=()=>{if(!last)return;copyTag();navigator.share({files:[fileFor(last.b,last.kind)],text:TAG}).catch(()=>{})};
 $("save").onclick=()=>{if(!last)return;const a=document.createElement("a");a.href=URL.createObjectURL(last.b);a.download=fileFor(last.b,last.kind).name;document.body.appendChild(a);a.click();a.remove()};
 $("close").onclick=()=>{$("sheet").hidden=true;$("resVid").pause()};
 
