@@ -1,0 +1,7 @@
+<!doctype html><script type="module">
+import {a as Compiler} from "../../vendor/controller-mGt1s8dJ.js";
+window.go=async(srcs)=>{const imgs=[];for(const s of srcs){const img=new Image();img.src=s;await img.decode();imgs.push(img)}
+const c=new Compiler();await c.compileImageTargets(imgs,p=>{});const buf=await c.exportData();
+let s="";const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
+window.ready=true;
+</script>
