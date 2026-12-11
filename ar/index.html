@@ -105,7 +105,7 @@ function buildScene(){
   shadow.position.set(FIG.x,FIG.y,0.002);anchor.group.add(shadow);
   // 3. the warrior himself, a cut-out that lifts off the paper
   fig=new THREE.Group();fig.position.set(FIG.x,FIG.y,0.003);anchor.group.add(fig);
-  const body=plane(FIG.w,FIG.h,new THREE.MeshBasicMaterial({map:figTex,transparent:true,alphaTest:0.05}));fig.add(body);
+  const body=plane(FIG.w,FIG.h,new THREE.MeshBasicMaterial({map:figTex,transparent:true,alphaTest:0.05,side:THREE.DoubleSide}));fig.add(body);
   // 4. glowing eyes
   const glow=new THREE.CanvasTexture((()=>{const c=document.createElement("canvas");c.width=c.height=64;const x=c.getContext("2d");const g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,"rgba(255,60,50,1)");g.addColorStop(.35,"rgba(255,20,20,.7)");g.addColorStop(1,"rgba(255,0,0,0)");x.fillStyle=g;x.fillRect(0,0,64,64);return c})());
   EYES.forEach(([u,v])=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:0}));
@@ -135,7 +135,18 @@ function animate(now){
   // step out: 0.4s..1.8s
   const k=ease((t-0.4)/1.4);
   fig.position.z=0.003+k*0.32;fig.position.y=FIG.y+k*0.04+Math.sin(t*1.6)*0.012*k;
-  fig.rotation.y=Math.sin(t*0.7)*0.12*k;fig.scale.setScalar(1+k*0.06);
+  fig.rotation.y=Math.sin(t*0.7)*0.12*k;fig.scale.setScalar(1+k*0.06);fig.rotation.z=0;fig.position.x=FIG.x;
+  // gatka loop once he is off the poster: wind-up, lunge with a slash, spin, leap and land
+  if(t>2){const c=(t-2)%3.6,sm=x=>x<0?0:x>1?1:x*x*(3-2*x);
+    const wind=sm(c/0.35)-sm((c-0.35)/0.15);                         // lean back
+    const lunge=sm((c-0.45)/0.18)-sm((c-1.1)/0.3);                    // fast slash forward
+    const spin=sm((c-1.5)/0.6);                                       // full turn
+    const leap=c>2.3&&c<3.0?Math.sin((c-2.3)/0.7*Math.PI):0;           // jump
+    const land=c>2.95&&c<3.25?Math.sin((c-2.95)/0.3*Math.PI):0;        // squash on landing
+    fig.rotation.z=0.14*wind-0.28*lunge;
+    fig.position.x=FIG.x-0.09*lunge;fig.position.y+=-0.03*lunge+0.1*leap;
+    fig.rotation.y+=spin*Math.PI*2;
+    fig.scale.set(1+k*0.06+0.03*land,(1+k*0.06)*(1-0.07*land+0.03*leap),1)}
   hole.material.opacity=k;shadow.material.opacity=0.35*k;shadow.position.set(FIG.x+0.05*k,FIG.y-0.04*k,0.002);
   const ep=t<0.2?0:(0.7+0.3*Math.sin(t*4));eyes.forEach(e=>{e.material.opacity=ep*Math.min(1,t/0.6);e.scale.setScalar(0.05+0.02*Math.sin(t*4))});
   bubble.material.opacity=ease((t-2.2)/0.5);
