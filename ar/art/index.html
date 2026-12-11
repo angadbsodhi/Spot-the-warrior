@@ -105,9 +105,11 @@ const PIECES=[
 
 const $=id=>document.getElementById(id);
 let mindar,renderer,scene,camera,active=null,muted=true;
+const TARGETS="media/targets.mind.json?v=12";   // .json so the host gzips it (half the download)
+fetch(TARGETS).catch(()=>{});                    // start downloading before Start is tapped
 PIECES.forEach(p=>{if(p.noThumb)return;const i=document.createElement("img");i.src=p.poster;i.alt=p.title;$("thumbs").appendChild(i)});
 
-function makeVideo(src){const v=document.createElement("video");v.src=src;v.loop=true;v.muted=true;v.playsInline=true;v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","");v.crossOrigin="anonymous";v.preload="auto";return v}
+function makeVideo(src){const v=document.createElement("video");v.src=src;v.loop=true;v.muted=true;v.playsInline=true;v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","");v.crossOrigin="anonymous";v.preload="metadata";return v}
 
 /* Stability: MindAR's raw pose shakes a little every frame. We copy it onto our own holder,
    ignore tiny changes (dead zone, so a still phone gives a dead-still layer) and ease larger ones. */
@@ -117,12 +119,15 @@ const DEAD_POS=0.012, DEAD_ANG=0.025;
 const _p=new THREE.Vector3(),_q=new THREE.Quaternion(),_s=new THREE.Vector3();
 function shadowTex(){const c=document.createElement("canvas");c.width=c.height=256;const x=c.getContext("2d");
   x.filter="blur(14px)";x.fillStyle="rgba(0,0,0,1)";x.fillRect(28,28,200,200);const t=new THREE.CanvasTexture(c);return t}
+let VID,VTEX;
+function useClip(p){if(VID.dataset.src!==p.video){VID.dataset.src=p.video;VID.src=p.video;VID.load()}}
 function setup(){
+  VID=makeVideo("media/blank.mp4");VTEX=new THREE.VideoTexture(VID);VTEX.colorSpace=THREE.SRGBColorSpace;
   const sh=shadowTex();
   PIECES.forEach((p,i)=>{
     const anchor=mindar.addAnchor(i);p.anchor=anchor;
-    p.vid=makeVideo(p.video);
-    const t=new THREE.VideoTexture(p.vid);t.colorSpace=THREE.SRGBColorSpace;
+    // one shared video element for all pieces: only the piece in view loads its clip, so the camera opens fast
+    p.vid=VID;const t=VTEX;
     const h=p.h/p.w;
     p.holder=new THREE.Group();p.holder.visible=false;scene.add(p.holder);
     p.shadow=new THREE.Mesh(new THREE.PlaneGeometry(1.12,h*1.08),new THREE.MeshBasicMaterial({map:sh,transparent:true,opacity:0,depthWrite:false}));
@@ -142,7 +147,7 @@ function setup(){
     else{
     p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(p.inset||INSET,h*(p.inset||INSET)),mat);
     p.mesh.position.z=p.hover??HOVER;if(!(p.hover??HOVER))p.shadow.visible=false;p.holder.add(p.mesh);}
-    anchor.onTargetFound=()=>{if(paused){anchor.visible=false;return}active=p;const now=performance.now();const fresh=!p.lostAt||now-p.lostAt>1500;
+    anchor.onTargetFound=()=>{if(paused){anchor.visible=false;return}active=p;useClip(p);const now=performance.now();const fresh=!p.lostAt||now-p.lostAt>1500;
       // don't show the video until the lock has settled: the first few poses after a find are often a bit off
       p.settling=true;p.stable=0;p.seenAt=now;p.need=fresh?8:4;p.fresh=fresh;if(fresh){p.vid.currentTime=0;p.foundAt=0;p.started=false}p.snap=true;p.vid.muted=muted;p.vid.play().catch(()=>{});
       $("scan").hidden=true;$("sound").hidden=false;$("topText").innerHTML="<b>"+p.title+"</b>Hit REC to film it coming alive."};
@@ -207,8 +212,8 @@ function tick(now){
       H.position.lerp(_p,a);H.quaternion.slerp(_q,a);H.scale.lerp(_s,a)} else p.jump=0;
   })}
 
-$("sound").onclick=()=>{muted=!muted;PIECES.forEach(p=>p.vid&&(p.vid.muted=muted));$("sound").textContent=muted?"Sound on":"Sound off";if(active)active.vid.play().catch(()=>{})};
-$("tapPlay").onclick=()=>{$("tapPlay").hidden=true;PIECES.forEach(p=>p.vid&&p.vid.play().then(()=>{if(active!==p)p.vid.pause()}).catch(()=>{}))};
+$("sound").onclick=()=>{muted=!muted;if(VID)VID.muted=muted;$("sound").textContent=muted?"Sound on":"Sound off";if(active)active.vid.play().catch(()=>{})};
+$("tapPlay").onclick=()=>{$("tapPlay").hidden=true;VID.play().catch(()=>{})};
 $("replay").onclick=()=>{if(active){active.vid.currentTime=0;active.foundAt=performance.now();active.vid.play().catch(()=>{})}};
 
 /* ---------- capture: camera + AR + frame, cropped to 9:16 ---------- */
@@ -295,10 +300,10 @@ function watchRotation(){
 $("go").onclick=async()=>{
   $("go").disabled=true;$("startNote").textContent="Starting the camera…";
   try{
-    mindar=new MindARThree({container:$("ar"),imageTargetSrc:"media/targets.mind?v=12",maxTrack:1,uiScanning:"no",uiLoading:"no",filterMinCF:0.0001,filterBeta:12,warmupTolerance:5,missTolerance:10});
+    mindar=new MindARThree({container:$("ar"),imageTargetSrc:TARGETS,maxTrack:1,uiScanning:"no",uiLoading:"no",filterMinCF:0.0001,filterBeta:12,warmupTolerance:5,missTolerance:10});
     ({renderer,scene,camera}=mindar);setup();
     // unlock video playback on iOS inside this tap
-    PIECES.forEach(p=>{p.vid.play().then(()=>p.vid.pause()).catch(()=>{})});
+    VID.play().then(()=>VID.pause()).catch(()=>{});   // unlock the shared video inside this tap (iPhone rule)
     startMotion();   // after the video unlock: asking for motion access can use up this tap on iPhone
     await mindar.start();
     watchRotation();
