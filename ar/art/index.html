@@ -110,7 +110,7 @@ const PIECES=[
   {id:"gatka", title:"Sikh Samurai", w:1170, h:1773, video:"media/gatka.mp4", poster:"media/gatka-poster.jpg"},
   {id:"ltd", title:"The Way of the Warrior", w:1066, h:1600, video:"media/ltd.mp4", poster:"media/ltd-poster.jpg"},
   {id:"red", title:"The warrior steps out", w:828, h:850, video:"media/red-warrior.mp4", poster:"media/red-poster.jpg",
-   emerge:{hole:"media/red-hole.png", w:0.5308, h:0.7962, x:-0.0742, y:-0.0136}},
+   emerge:{lift:0.1, w:0.5308, h:0.7962, x:-0.0742, y:-0.0136}},
 ];
 
 const $=id=>document.getElementById(id);
@@ -151,8 +151,8 @@ function setup(){
       mat.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace("#include <map_fragment>",
         "vec4 cT=texture2D(map,vec2(vMapUv.x,0.5+vMapUv.y*0.5));float aT=pow(texture2D(map,vec2(vMapUv.x,vMapUv.y*0.5)).g,0.4545);"+
         "diffuseColor*=vec4(cT.rgb/max(aT,0.02),smoothstep(0.1,0.6,aT));")};
-      p.hole=new THREE.Mesh(new THREE.PlaneGeometry(1,h),new THREE.MeshBasicMaterial({map:(()=>{const t=new THREE.TextureLoader().load(e.hole);t.colorSpace=THREE.SRGBColorSpace;return t})(),transparent:true,opacity:0,depthWrite:false}));
-      p.hole.position.z=0.001;p.holder.add(p.hole);p.shadow.visible=false;
+      if(e.hole){p.hole=new THREE.Mesh(new THREE.PlaneGeometry(1,h),new THREE.MeshBasicMaterial({map:(()=>{const t=new THREE.TextureLoader().load(e.hole);t.colorSpace=THREE.SRGBColorSpace;return t})(),transparent:true,opacity:0,depthWrite:false}));
+      p.hole.position.z=0.001;p.holder.add(p.hole)}p.shadow.visible=false;
       p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(e.w,e.h),mat);p.mesh.position.set(e.x,e.y,0.002);p.holder.add(p.mesh)}
     else{
     p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(p.inset||INSET,h*(p.inset||INSET)),mat);
@@ -202,7 +202,7 @@ function tick(now){
     const k=p.foundAt?Math.min(1,(now-p.foundAt)/500):0;
     p.mesh.material.opacity=on?k:0;p.shadow.material.opacity=on?0.45*k:0;p.holder.visible=on;
     if(on&&p.emerge&&p.foundAt){const t=(now-p.foundAt)/1000,ez=x=>x<0?0:x>1?1:1-Math.pow(1-x,3),u=ez((t-0.5)/1.2);
-      p.mesh.material.opacity=1;p.hole.material.opacity=u;p.mesh.position.z=0.002+0.16*u;p.mesh.scale.setScalar(1+0.06*u);
+      p.mesh.material.opacity=1;if(p.hole)p.hole.material.opacity=u;p.mesh.position.z=0.002+(p.emerge.lift??0.16)*u;  // lifts straight up off the print, no growing, so he stays centred on his spot
       if(t<1.4){if(!p.vid.paused)p.vid.pause();p.vid.currentTime=0;p.tryAt=now}else if(p.vid.paused&&!p.started){p.started=true;p.vid.play().catch(()=>{})}}
     if(!on)return;
     p.anchor.group.matrixWorld.decompose(_p,_q,_s);
