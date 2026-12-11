@@ -136,7 +136,7 @@ function setup(){
       mat.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace("#include <map_fragment>",
         "vec4 cT=texture2D(map,vec2(vMapUv.x,0.5+vMapUv.y*0.5));float aT=pow(texture2D(map,vec2(vMapUv.x,vMapUv.y*0.5)).g,0.4545);"+
         "diffuseColor*=vec4(cT.rgb/max(aT,0.02),smoothstep(0.1,0.6,aT));")};
-      p.hole=new THREE.Mesh(new THREE.PlaneGeometry(1,h),new THREE.MeshBasicMaterial({map:new THREE.TextureLoader().load(e.hole),transparent:true,opacity:0,depthWrite:false}));
+      p.hole=new THREE.Mesh(new THREE.PlaneGeometry(1,h),new THREE.MeshBasicMaterial({map:(()=>{const t=new THREE.TextureLoader().load(e.hole);t.colorSpace=THREE.SRGBColorSpace;return t})(),transparent:true,opacity:0,depthWrite:false}));
       p.hole.position.z=0.001;p.holder.add(p.hole);p.shadow.visible=false;
       p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(e.w,e.h),mat);p.mesh.position.set(e.x,e.y,0.002);p.holder.add(p.mesh)}
     else{
