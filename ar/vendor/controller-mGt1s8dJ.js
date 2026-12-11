@@ -52581,8 +52581,8 @@ class Q5 {
   }
   dummyRun(t) {
     let e = [[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1]];
-    for (let s = 0; s < this.featurePointsListT.length; s++)
-      this.track(t, e, s);
+    // warm up once: every target is padded to the same size, so one run compiles all the GPU code (was once per target)
+    this.featurePointsListT.length && this.track(t, e, 0);
   }
   track(t, e, s) {
     let o = {};

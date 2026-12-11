@@ -23,7 +23,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:
 .scan{position:fixed;inset:0;pointer-events:none;z-index:4}
 .scan .box{position:absolute;left:16px;right:16px;bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 .scan p{text-align:center;margin:0;font-size:14px}
-.start{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;padding:24px 16px;z-index:10;text-align:center}
+.start{position:fixed;inset:0;background:var(--bg);transition:background .4s;display:grid;place-items:center;padding:24px 16px;z-index:10;text-align:center}
 .start .inner{display:grid;gap:14px;max-width:340px;justify-items:center}
 .start h1{font-weight:300;text-transform:uppercase;letter-spacing:.06em;font-size:30px;line-height:1.1;margin:0}
 .start p{margin:0;color:var(--muted);font-size:15px;line-height:1.5}
@@ -39,6 +39,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:
 .sheet img,.sheet video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
 .row{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
 .note{font-size:12px;color:var(--muted);text-align:center;margin:0}
+.start.ready{background:rgba(12,12,12,.72)}
 </style>
 <script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/addons/"}}</script>
 </head>
@@ -147,7 +148,7 @@ function setup(){
     else{
     p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(p.inset||INSET,h*(p.inset||INSET)),mat);
     p.mesh.position.z=p.hover??HOVER;if(!(p.hover??HOVER))p.shadow.visible=false;p.holder.add(p.mesh);}
-    anchor.onTargetFound=()=>{if(paused){anchor.visible=false;return}active=p;useClip(p);const now=performance.now();const fresh=!p.lostAt||now-p.lostAt>1500;
+    anchor.onTargetFound=()=>{if(paused||!begun){anchor.visible=false;return}active=p;useClip(p);const now=performance.now();const fresh=!p.lostAt||now-p.lostAt>1500;
       // don't show the video until the lock has settled: the first few poses after a find are often a bit off
       p.settling=true;p.stable=0;p.seenAt=now;p.need=fresh?8:4;p.fresh=fresh;if(fresh){p.vid.currentTime=0;p.foundAt=0;p.started=false}p.snap=true;p.vid.muted=muted;p.vid.play().catch(()=>{});
       $("scan").hidden=true;$("sound").hidden=false;$("topText").innerHTML="<b>"+p.title+"</b>Hit REC to film it coming alive."};
@@ -297,20 +298,34 @@ function watchRotation(){
     hideAll();                                   // the moment the phone turns, the video disappears
     clearTimeout(rotT);rotT=setTimeout(()=>{if(!restarting)restartTracking()},900)};
   addEventListener("resize",check);if(screen.orientation)screen.orientation.addEventListener("change",check);addEventListener("orientationchange",check)}
-$("go").onclick=async()=>{
-  $("go").disabled=true;$("startNote").textContent="Starting the camera…";
-  try{
+/* Start-up: the camera and recognition start as soon as the page opens (that is the slow part), while the
+   visitor reads the start screen. The tap then only unlocks video and motion on iPhone, so it feels instant. */
+let begun=false,booting=null;
+function bootAR(){
+  if(booting)return booting;
+  $("startNote").textContent="Opening the camera…";
+  booting=(async()=>{
     mindar=new MindARThree({container:$("ar"),imageTargetSrc:TARGETS,maxTrack:1,uiScanning:"no",uiLoading:"no",filterMinCF:0.0001,filterBeta:12,warmupTolerance:5,missTolerance:10});
     ({renderer,scene,camera}=mindar);setup();
-    // unlock video playback on iOS inside this tap
-    VID.play().then(()=>VID.pause()).catch(()=>{});   // unlock the shared video inside this tap (iPhone rule)
-    startMotion();   // after the video unlock: asking for motion access can use up this tap on iPhone
     await mindar.start();
     watchRotation();
-    $("start").hidden=true;$("top").hidden=false;$("bar").hidden=false;$("scan").hidden=false;
-    await document.fonts.load("400 40px Jost").catch(()=>{});
-    renderer.setAnimationLoop(()=>{tick(performance.now());renderer.render(scene,camera);if(rec)composite(rec.c,rec.c.width,rec.c.height);if(wantPhoto)photoNow()});
-  }catch(e){console.error(e);$("go").disabled=false;$("startNote").textContent="The camera couldn't start. Check that camera access is allowed for this site, then try again."}
+    renderer.setAnimationLoop(()=>{if(!begun)return;tick(performance.now());renderer.render(scene,camera);if(rec)composite(rec.c,rec.c.width,rec.c.height);if(wantPhoto)photoNow()});
+    $("start").classList.add("ready");$("startNote").textContent="Camera ready.";$("go").textContent="Tap to begin";
+  })().catch(e=>{console.error(e);booting=null;$("startNote").textContent="The camera couldn't start. Check that camera access is allowed for this site, then tap to try again.";throw e});
+  return booting}
+bootAR().catch(()=>{});
+$("go").onclick=async()=>{
+  // these two must happen inside the tap on iPhone
+  if(VID){VID.play().then(()=>VID.pause()).catch(()=>{})}
+  startMotion();
+  $("go").disabled=true;
+  try{await bootAR()}catch(e){$("go").disabled=false;return}
+  VID.play().then(()=>VID.pause()).catch(()=>{});
+  begun=true;
+  // anything found while the start screen was up gets found again now
+  mindar.anchors.forEach(a=>{a.visible=false;a.group.visible=false});
+  $("start").hidden=true;$("top").hidden=false;$("bar").hidden=false;$("scan").hidden=false;
+  document.fonts.load("400 40px Jost").catch(()=>{});
 };
 </script>
 </body>
