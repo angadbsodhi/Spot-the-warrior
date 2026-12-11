@@ -104,18 +104,15 @@ const PIECES=[
   {id:"smoke", title:"The sword in the smoke", w:6016, h:4016, video:"media/smoke.mp4", poster:"media/smoke-poster.jpg"},
   {id:"forest", title:"The skull-faced warrior", w:720, h:1190, video:"media/forest.mp4", poster:"media/forest-poster.jpg"},
   {id:"poster", title:"What do you see when you look at me?", w:1774, h:2464, video:"media/poster.mp4", poster:"media/poster-poster.jpg", hover:0, inset:1}  /* the video IS the poster, so it sits flush on the print: any float shows as a double image */,
-  {id:"joy", title:"Joy", w:2064, h:2752, video:"media/joy.mp4", poster:"media/joy-poster.jpg", keyBlack:true},
-  {id:"joy-light", title:"Joy", w:2064, h:2752, video:"media/joy.mp4", poster:"media/joy-poster.jpg", keyBlack:true, noThumb:true}, /* same art printed on white */
   {id:"sla", title:"Support Living Artists", w:2281, h:2576, video:"media/sla.mp4", poster:"media/sla-poster.jpg"},
   {id:"gatka", title:"Sikh Samurai", w:1170, h:1773, video:"media/gatka.mp4", poster:"media/gatka-poster.jpg"},
-  {id:"ltd", title:"The Way of the Warrior", w:1066, h:1600, video:"media/ltd.mp4", poster:"media/ltd-poster.jpg"},
   {id:"red", title:"The warrior steps out", w:828, h:850, video:"media/red-warrior.mp4", poster:"media/red-poster.jpg",
    emerge:{lift:0.1, w:0.5308, h:0.7962, x:-0.0742, y:-0.0136}},
 ];
 
 const $=id=>document.getElementById(id);
 let mindar,renderer,scene,camera,active=null,muted=true;
-const TARGETS="media/targets.mind.json?v=12";   // .json so the host gzips it (half the download)
+const TARGETS="media/targets.mind.json?v=13";   // .json so the host gzips it (half the download)
 fetch(TARGETS).catch(()=>{});                    // start downloading before Start is tapped
 PIECES.forEach(p=>{if(p.noThumb)return;const i=document.createElement("img");i.src=p.poster;i.alt=p.title;$("thumbs").appendChild(i)});
 
@@ -214,7 +211,7 @@ function tick(now){
     // Tiny pixel jitter is ignored, single-frame jumps are thrown away, real moves are followed.
     const ms=motionState(now),err=cornerErr(p,H);
     const dead=early?1:ms==="still"?3.5:ms==="moving"?0.6:ms==="slow"?1.5:2;
-    const base=early?0.3:ms==="still"?0.06:ms==="moving"?0.5:0.15, cap=ms==="still"?0.4:0.85;
+    const base=early?0.3:ms==="still"?0.08:ms==="moving"?0.6:0.3, cap=ms==="still"?0.5:0.9;
     if(err>dead){
       // a sudden big jump while the phone is still is a tracking glitch: ignore it unless it lasts 3 frames
       if(ms==="still"&&err>45&&(p.jump=(p.jump||0)+1)<3)return;
@@ -317,7 +314,7 @@ let begun=false,booting=null;
 function bootAR(){
   if(booting)return booting;
   booting=(async()=>{
-    mindar=new MindARThree({container:$("ar"),imageTargetSrc:TARGETS,maxTrack:1,uiScanning:"no",uiLoading:"no",filterMinCF:0.0001,filterBeta:12,warmupTolerance:5,missTolerance:10});
+    mindar=new MindARThree({container:$("ar"),imageTargetSrc:TARGETS,maxTrack:1,uiScanning:"no",uiLoading:"no",filterMinCF:0.001,filterBeta:30,warmupTolerance:5,missTolerance:10});
     ({renderer,scene,camera}=mindar);setup();
     VID.play().then(()=>VID.pause()).catch(()=>{});   // unlock the shared video inside this tap (iPhone rule)
     startMotion();                                    // after the video unlock
