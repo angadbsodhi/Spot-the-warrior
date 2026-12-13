@@ -164,13 +164,13 @@ function setup(){
     else if(p.overlay){const o=p.overlay,g=new THREE.PlaneGeometry(o.corners?1:1,o.corners?1:h),pos=g.attributes.position;
       if(o.corners){o.corners.forEach(([x,y],k)=>pos.setXY(k,x,y));pos.needsUpdate=true}   // TL, TR, BL, BR of the photo inside the banner
       const gt=new THREE.TextureLoader().load(o.grade);gt.colorSpace=THREE.NoColorSpace;
-      p.graded={value:o.graded};p.liveA={value:new THREE.Vector3(0.9,0.9,0.9)};p.liveB={value:new THREE.Vector3(0.05,0.05,0.05)};p.liveD={value:new THREE.Vector3()};
+      p.graded={value:o.graded};p.liveA={value:new THREE.Vector3(0.9,0.9,0.9)};p.liveB={value:new THREE.Vector3(0.05,0.05,0.05)};p.liveD={value:new THREE.Vector3(1,0,0)};
       // graded 1 = banner look (coloured like the banner print, faded under its title); 0 = the plain clip, as on the framed print
       mat.onBeforeCompile=sh=>{sh.uniforms.grade={value:gt};sh.uniforms.graded=p.graded;sh.uniforms.liveA=p.liveA;sh.uniforms.liveB=p.liveB;sh.uniforms.liveD=p.liveD;
         sh.fragmentShader="uniform sampler2D grade;uniform float graded;uniform vec3 liveA,liveB,liveD;\n"+sh.fragmentShader.replace("#include <map_fragment>",
-        "vec3 vs=pow(texture2D(map,vMapUv).rgb,vec3(0.4545));float gy=dot(vs,vec3(0.299,0.587,0.114));"+
+        "vec3 vs=texture2D(map,vMapUv).rgb;float gy=dot(vs,vec3(0.299,0.587,0.114));"+
         "vec4 G=texture2D(grade,vec2(vMapUv.x,0.5+vMapUv.y*0.5));"+
-        "diffuseColor.rgb*=pow(clamp(mix(vs,gy*liveA+liveB+liveD*(vMapUv.y-0.5),graded),0.0,1.0),vec3(2.2));diffuseColor.a*=mix(1.0,G.a,graded);")};
+        "diffuseColor.rgb*=pow(clamp(mix(vs,pow(gy,max(liveD.x,0.3))*liveA+liveB,graded),0.0,1.0),vec3(2.2));diffuseColor.a*=mix(1.0,G.a,graded);")};
       p.shadow.visible=false;p.mesh=new THREE.Mesh(g,mat);p.mesh.position.z=0.001;p.holder.add(p.mesh)}
     else{
     p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(p.inset||INSET,h*(p.inset||INSET)),mat);
@@ -190,7 +190,7 @@ function onMotion(e){const r=e.rotationRate;if(!r||r.alpha==null)return;
   gyro=gyro==null?m:gyro*0.7+m*0.3;gyroAt=t;if(gyro>4)stillSince=0;else if(!stillSince)stillSince=t}
 function motionState(now){if(gyro==null||now-gyroAt>500)return"unknown";
   if(stillSince&&now-stillSince>150)return"still";return gyro>15?"moving":"slow"}
-window._motionState=motionState;window._P=PIECES;window._ce=(...a)=>cornerErr(...a);
+window._motionState=motionState;window._P=PIECES;setTimeout(()=>{window._grab=grab;window._LIVE=LIVE;window._uv=uvToLocal;window._camPx=camPx});window._ce=(...a)=>cornerErr(...a);
 function startMotion(){try{
   if(typeof DeviceMotionEvent!=="undefined"&&typeof DeviceMotionEvent.requestPermission==="function")
     DeviceMotionEvent.requestPermission().then(s=>{if(s==="granted")addEventListener("devicemotion",onMotion)}).catch(()=>{});
@@ -220,23 +220,30 @@ function camPx(f,p,x,y){ // camera pixel index under a point on the artwork (anc
   return px<0||py<0||px>=f.W||py>=f.H?-1:(py*f.W+px)*4}
 /* Live colour for the banner: the banner is glossy and outdoors, so its colour changes with the sun.
    Instead of a fixed grade, we read what the camera sees on the banner's photo right now and fit
-   the clip's brightness spread and average colour to that, then ease towards it. */
-const LIVE=[[0.06,0.25,0.056],[0.158,0.25,0.092],[0.256,0.25,0.144],[0.353,0.25,0.15],[0.451,0.25,0.061],[0.549,0.25,0.082],[0.647,0.25,0.08],[0.744,0.25,0.135],[0.842,0.25,0.095],[0.94,0.25,0.072],[0.06,0.331,0.075],[0.158,0.331,0.121],[0.256,0.331,0.173],[0.353,0.331,0.163],[0.451,0.331,0.136],[0.549,0.331,0.063],[0.647,0.331,0.222],[0.744,0.331,0.168],[0.842,0.331,0.128],[0.94,0.331,0.069],[0.06,0.413,0.081],[0.158,0.413,0.172],[0.256,0.413,0.142],[0.353,0.413,0.28],[0.451,0.413,0.322],[0.549,0.413,0.387],[0.647,0.413,0.118],[0.744,0.413,0.086],[0.842,0.413,0.058],[0.94,0.413,0.038],[0.06,0.494,0.045],[0.158,0.494,0.15],[0.256,0.494,0.103],[0.353,0.494,0.104],[0.451,0.494,0.227],[0.549,0.494,0.188],[0.647,0.494,0.176],[0.744,0.494,0.129],[0.842,0.494,0.094],[0.94,0.494,0.054],[0.06,0.576,0.037],[0.158,0.576,0.069],[0.256,0.576,0.175],[0.353,0.576,0.226],[0.451,0.576,0.127],[0.549,0.576,0.212],[0.647,0.576,0.204],[0.744,0.576,0.135],[0.842,0.576,0.072],[0.94,0.576,0.04],[0.06,0.657,0.053],[0.158,0.657,0.082],[0.256,0.657,0.226],[0.353,0.657,0.284],[0.451,0.657,0.328],[0.549,0.657,0.302],[0.647,0.657,0.159],[0.744,0.657,0.113],[0.842,0.657,0.053],[0.94,0.657,0.052],[0.06,0.739,0.049],[0.158,0.739,0.085],[0.256,0.739,0.165],[0.353,0.739,0.15],[0.451,0.739,0.178],[0.549,0.739,0.174],[0.647,0.739,0.231],[0.744,0.739,0.087],[0.842,0.739,0.09],[0.94,0.739,0.036],[0.06,0.82,0.036],[0.158,0.82,0.046],[0.256,0.82,0.054],[0.353,0.82,0.083],[0.451,0.82,0.178],[0.549,0.82,0.117],[0.647,0.82,0.303],[0.744,0.82,0.145],[0.842,0.82,0.078],[0.94,0.82,0.069]];
+   the clip's middle tone, spread and colour to that, then ease towards it. */
+const LIVE=[[0.06,0.2,0.049],[0.158,0.2,0.074],[0.256,0.2,0.103],[0.353,0.2,0.103],[0.451,0.2,0.111],[0.549,0.2,0.138],[0.647,0.2,0.127],[0.744,0.2,0.174],[0.842,0.2,0.086],[0.94,0.2,0.075],[0.06,0.274,0.064],[0.158,0.274,0.099],[0.256,0.274,0.137],[0.353,0.274,0.143],[0.451,0.274,0.033],[0.549,0.274,0.121],[0.647,0.274,0.09],[0.744,0.274,0.063],[0.842,0.274,0.123],[0.94,0.274,0.085],[0.06,0.349,0.046],[0.158,0.349,0.075],[0.256,0.349,0.135],[0.353,0.349,0.169],[0.451,0.349,0.169],[0.549,0.349,0.102],[0.647,0.349,0.207],[0.744,0.349,0.181],[0.842,0.349,0.15],[0.94,0.349,0.084],[0.06,0.423,0.069],[0.158,0.423,0.213],[0.256,0.423,0.14],[0.353,0.423,0.305],[0.451,0.423,0.303],[0.549,0.423,0.226],[0.647,0.423,0.077],[0.744,0.423,0.042],[0.842,0.423,0.033],[0.94,0.423,0.028],[0.06,0.497,0.048],[0.158,0.497,0.142],[0.256,0.497,0.113],[0.353,0.497,0.091],[0.451,0.497,0.196],[0.549,0.497,0.185],[0.647,0.497,0.178],[0.744,0.497,0.13],[0.842,0.497,0.097],[0.94,0.497,0.055],[0.06,0.571,0.037],[0.158,0.571,0.074],[0.256,0.571,0.176],[0.353,0.571,0.231],[0.451,0.571,0.135],[0.549,0.571,0.197],[0.647,0.571,0.204],[0.744,0.571,0.139],[0.842,0.571,0.084],[0.94,0.571,0.04],[0.06,0.646,0.044],[0.158,0.646,0.08],[0.256,0.646,0.188],[0.353,0.646,0.296],[0.451,0.646,0.323],[0.549,0.646,0.288],[0.647,0.646,0.186],[0.744,0.646,0.139],[0.842,0.646,0.064],[0.94,0.646,0.053],[0.06,0.72,0.059],[0.158,0.72,0.105],[0.256,0.72,0.172],[0.353,0.72,0.264],[0.451,0.72,0.174],[0.549,0.72,0.159],[0.647,0.72,0.23],[0.744,0.72,0.144],[0.842,0.72,0.101],[0.94,0.72,0.035]];
 function uvToLocal(p,u,v){const c=p.overlay.corners;if(!c)return [u-0.5,(v-0.5)*p.h/p.w];
   const t=[c[0][0]+(c[1][0]-c[0][0])*u,c[0][1]+(c[1][1]-c[0][1])*u],b=[c[2][0]+(c[3][0]-c[2][0])*u,c[2][1]+(c[3][1]-c[2][1])*u];
   return [b[0]+(t[0]-b[0])*v,b[1]+(t[1]-b[1])*v]}
+const _vc=document.createElement("canvas"),_vx=_vc.getContext("2d",{willReadFrequently:true});_vc.width=48;_vc.height=72;
 function liveGrade(p,now){
   if(p.lgAt&&now-p.lgAt<(p.lgN<3?100:300))return;p.lgAt=now;
-  const f=grab(now);if(!f)return;p.anchor.group.updateMatrixWorld(true);
-  // match brightness spread (one gain for all channels, so no colour cast) and the average colour per channel
+  const f=grab(now);if(!f||!VID.videoWidth||VID.readyState<2)return;p.anchor.group.updateMatrixWorld(true);
+  // the clip's current frame, small (about as blurry as the camera's view of the banner's photo)
+  _vx.drawImage(VID,0,0,48,72);const vd=_vx.getImageData(0,0,48,72).data;
   const G=[],C=[];
-  for(const [u,v,g] of LIVE){const [x,y]=uvToLocal(p,u,v),k=camPx(f,p,x,y);if(k<0)continue;G.push(g);C.push([f.d[k]/255,f.d[k+1]/255,f.d[k+2]/255])}
+  for(const [u,v] of LIVE){const [x,y]=uvToLocal(p,u,v),k=camPx(f,p,x,y);if(k<0)continue;
+    const j=(Math.min(71,Math.floor((1-v)*72))*48+Math.min(47,Math.floor(u*48)))*4;
+    G.push((0.299*vd[j]+0.587*vd[j+1]+0.114*vd[j+2])/255);C.push([f.d[k]/255,f.d[k+1]/255,f.d[k+2]/255])}
   const n=G.length;if(n<LIVE.length*0.5)return;
-  const mean=a=>a.reduce((x,y)=>x+y,0)/a.length,sd=(a,m)=>Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/a.length);
-  const L=C.map(c=>0.299*c[0]+0.587*c[1]+0.114*c[2]),mg=mean(G),gain=Math.min(2.5,Math.max(0.3,sd(L,mean(L))/Math.max(sd(G,mg),1e-3)));
-  const k=p.lgN?0.35:1;p.lgN=(p.lgN||0)+1;
-  for(let c=0;c<3;c++){const key="xyz"[c],off=Math.min(0.8,Math.max(-0.3,mean(C.map(x=>x[c]))-gain*mg));
-    p.liveA.value[key]+=(gain-p.liveA.value[key])*k;p.liveB.value[key]+=(off-p.liveB.value[key])*k;p.liveD.value[key]=0}}
+  // Line up the clip's darks, middle and lights with what the camera sees on the banner right now
+  // (quartiles, so edge samples and glare spots don't skew it). One gain for all channels, the banner's own colour per channel.
+  const q=(a,t)=>{const s=a.slice().sort((x,y)=>x-y),i=(s.length-1)*t,j=Math.floor(i);return s[j]+(s[Math.min(j+1,s.length-1)]-s[j])*(i-j)};
+  const L=C.map(c=>0.299*c[0]+0.587*c[1]+0.114*c[2]);
+  const gain=Math.min(2.5,Math.max(0.15,(q(L,0.8)-q(L,0.2))/Math.max(q(G,0.8)-q(G,0.2),0.01))),mg=q(G,0.5);
+  const k=p.lgN?0.35:1;p.lgN=(p.lgN||0)+1;p.liveD.value.x=1;
+  for(let c=0;c<3;c++){const key="xyz"[c],off=Math.min(0.8,Math.max(-0.5,q(C.map(x=>x[c]),0.5)-gain*mg));
+    p.liveA.value[key]+=(gain-p.liveA.value[key])*k;p.liveB.value[key]+=(off-p.liveB.value[key])*k}}
 function lookAboveScore(p,now){
   const f=grab(now);if(!f)return null;const {d}=f;
   const pts=CHECK[p.overlay.check],sq=p.overlay.squash||1,a=[],b=[];
