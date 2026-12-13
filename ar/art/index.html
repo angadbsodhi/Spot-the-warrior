@@ -96,7 +96,8 @@ import * as THREE from "three";
 import { MindARThree } from "../vendor/mindar-image-three.prod.js";
 
 /* Each piece: the printed photo (its pixel size sets the plane) and the video that plays on it.
-   ORDER MATTERS: it must match the order the photos were compiled into media/targets.mind. */
+   ORDER MATTERS: it must match the order the photos were compiled into media/targets.mind.
+   The banner entries come before the Sikh Samurai print: the banner holds the same photo, and the first match wins. */
 const PIECES=[
   {id:"archer", title:"The archer", w:1716, h:2576, video:"media/archer.mp4", poster:"media/archer-poster.jpg"},
   {id:"tower", title:"The warrior at the tower", w:2576, h:1720, video:"media/tower.mp4", poster:"media/tower-poster.jpg"},
@@ -105,14 +106,23 @@ const PIECES=[
   {id:"forest", title:"The skull-faced warrior", w:720, h:1190, video:"media/forest.mp4", poster:"media/forest-poster.jpg"},
   {id:"poster", title:"What do you see when you look at me?", w:1774, h:2464, video:"media/poster.mp4", poster:"media/poster-poster.jpg", hover:0, inset:1}  /* the video IS the poster, so it sits flush on the print: any float shows as a double image */,
   {id:"sla", title:"Support Living Artists", w:2281, h:2576, video:"media/sla.mp4", poster:"media/sla-poster.jpg"},
-  {id:"gatka", title:"Sikh Samurai", w:1170, h:1773, video:"media/gatka.mp4", poster:"media/gatka-poster.jpg"},
+  /* the outdoor banner: same Sikh Samurai clip, placed exactly over the photo inside the banner design,
+     coloured to match the banner's print (grade map) and faded out under the title so the lettering stays */
+  {id:"banner", title:"Sikh Samurai", w:467, h:1200, video:"media/gatka.mp4", poster:"media/gatka-poster.jpg", noThumb:true,
+   overlay:{grade:"media/banner-grade.png", graded:1, check:"b", corners:[[-0.5064,0.8970],[0.4759,0.8751],[-0.5230,-0.6094],[0.4722,-0.6164]]}},
+  /* the same banner seen from the ground when it hangs a floor up: recognised from a pre-squashed copy (as if seen 50° from below),
+     its clip corners are squashed the same way, so the clip lands on the same spots of the real banner */
+  {id:"banner-up", title:"Sikh Samurai", w:467, h:771, video:"media/gatka.mp4", poster:"media/gatka-poster.jpg", noThumb:true,
+   overlay:{grade:"media/banner-grade.png", graded:1, check:"b", squash:0.6428, corners:[[-0.5064,0.5766],[0.4759,0.5625],[-0.523,-0.3917],[0.4722,-0.3962]]}},
+  {id:"gatka", title:"Sikh Samurai", w:1170, h:1773, video:"media/gatka.mp4", poster:"media/gatka-poster.jpg",
+   overlay:{grade:"media/banner-grade.png", graded:0, check:"g"}},
   {id:"red", title:"The warrior steps out", w:828, h:850, video:"media/red-warrior.mp4", poster:"media/red-poster.jpg",
    emerge:{lift:0.1, w:0.5308, h:0.7962, x:-0.0742, y:-0.0136}},
 ];
 
 const $=id=>document.getElementById(id);
 let mindar,renderer,scene,camera,active=null,muted=true;
-const TARGETS="media/targets.mind.json?v=13";   // .json so the host gzips it (half the download)
+const TARGETS="media/targets.mind.json?v=16";   // .json so the host gzips it (half the download)
 fetch(TARGETS).catch(()=>{});                    // start downloading before Start is tapped
 PIECES.forEach(p=>{if(p.noThumb)return;const i=document.createElement("img");i.src=p.poster;i.alt=p.title;$("thumbs").appendChild(i)});
 
@@ -151,12 +161,23 @@ function setup(){
       if(e.hole){p.hole=new THREE.Mesh(new THREE.PlaneGeometry(1,h),new THREE.MeshBasicMaterial({map:(()=>{const t=new THREE.TextureLoader().load(e.hole);t.colorSpace=THREE.SRGBColorSpace;return t})(),transparent:true,opacity:0,depthWrite:false}));
       p.hole.position.z=0.001;p.holder.add(p.hole)}p.shadow.visible=false;
       p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(e.w,e.h),mat);p.mesh.position.set(e.x,e.y,0.002);p.holder.add(p.mesh)}
+    else if(p.overlay){const o=p.overlay,g=new THREE.PlaneGeometry(o.corners?1:1,o.corners?1:h),pos=g.attributes.position;
+      if(o.corners){o.corners.forEach(([x,y],k)=>pos.setXY(k,x,y));pos.needsUpdate=true}   // TL, TR, BL, BR of the photo inside the banner
+      const gt=new THREE.TextureLoader().load(o.grade);gt.colorSpace=THREE.NoColorSpace;
+      p.graded={value:o.graded};
+      // graded 1 = banner look (coloured like the banner print, faded under its title); 0 = the plain clip, as on the framed print
+      mat.onBeforeCompile=sh=>{sh.uniforms.grade={value:gt};sh.uniforms.graded=p.graded;
+        sh.fragmentShader="uniform sampler2D grade;uniform float graded;\n"+sh.fragmentShader.replace("#include <map_fragment>",
+        "vec3 vs=pow(texture2D(map,vMapUv).rgb,vec3(0.4545));float gy=dot(vs,vec3(0.299,0.587,0.114));"+
+        "vec4 G=texture2D(grade,vec2(vMapUv.x,0.5+vMapUv.y*0.5));vec3 O=texture2D(grade,vec2(vMapUv.x,vMapUv.y*0.5)).rgb;"+
+        "diffuseColor.rgb*=pow(clamp(mix(vs,gy*G.rgb*1.5+O,graded),0.0,1.0),vec3(2.2));diffuseColor.a*=mix(1.0,G.a,graded);")};
+      p.shadow.visible=false;p.mesh=new THREE.Mesh(g,mat);p.mesh.position.z=0.001;p.holder.add(p.mesh)}
     else{
     p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(p.inset||INSET,h*(p.inset||INSET)),mat);
     p.mesh.position.z=p.hover??HOVER;if(!(p.hover??HOVER))p.shadow.visible=false;p.holder.add(p.mesh);}
     anchor.onTargetFound=()=>{if(paused||!begun){anchor.visible=false;return}active=p;useClip(p);const now=performance.now();const fresh=!p.lostAt||now-p.lostAt>1500;
       // don't show the video until the lock has settled: the first few poses after a find are often a bit off
-      p.settling=true;p.stable=0;p.seenAt=now;p.need=fresh?8:4;p.fresh=fresh;if(fresh){p.vid.currentTime=0;p.foundAt=0;p.started=false}p.snap=true;p.vid.muted=muted;p.vid.play().catch(()=>{});
+      p.settling=true;p.stable=0;p.seenAt=now;if(p.overlay&&p.overlay.check&&fresh){p.decided=false;p.votes=[];p.graded.value=p.overlay.graded}p.need=fresh?8:4;p.fresh=fresh;if(fresh){p.vid.currentTime=0;p.foundAt=0;p.started=false}p.snap=true;p.vid.muted=muted;p.vid.play().catch(()=>{});
       $("scan").hidden=true;$("sound").hidden=false;$("topText").innerHTML="<b>"+p.title+"</b>Hit REC to film it coming alive."};
     anchor.onTargetLost=()=>{p.lostAt=performance.now();p.vid.pause();if(active===p)active=null;$("scan").hidden=false;$("topText").innerHTML="<b>Lost it</b>Point back at the photo."};
   })}
@@ -182,6 +203,36 @@ function cornerErr(p,H){ // largest on-screen distance (CSS px) between where th
     _v.set(x,y,0).applyMatrix4(_m1).project(camera);_w.set(x,y,0).applyMatrix4(_m2).project(camera);
     e=Math.max(e,Math.hypot((_v.x-_w.x)*W,(_v.y-_w.y)*Hh))}
   return e}
+/* Banner or framed print? The banner holds the same photo as the Sikh Samurai print, so either target can fire on
+   either one. We look just above and below the photo: on the banner that is the title and the dates, on the print it is wall or frame.
+   We compare what the camera sees there with the banner's own title area. */
+const CHECK={"b":[[-0.381,1.2262],[-0.3117,1.2262],[-0.2424,1.2262],[-0.1732,1.2262],[-0.1039,1.2262],[-0.0346,1.2262],[0.0346,1.2262],[0.1039,1.2262],[0.1732,1.2262],[0.2424,1.2262],[0.3117,1.2262],[0.381,1.2262],[-0.381,1.1667],[-0.3117,1.1667],[-0.2424,1.1667],[-0.1732,1.1667],[-0.1039,1.1667],[-0.0346,1.1667],[0.0346,1.1667],[0.1039,1.1667],[0.1732,1.1667],[0.2424,1.1667],[0.3117,1.1667],[0.381,1.1667],[-0.381,1.1071],[-0.3117,1.1071],[-0.2424,1.1071],[-0.1732,1.1071],[-0.1039,1.1071],[-0.0346,1.1071],[0.0346,1.1071],[0.1039,1.1071],[0.1732,1.1071],[0.2424,1.1071],[0.3117,1.1071],[0.381,1.1071],[-0.381,1.0476],[-0.3117,1.0476],[-0.2424,1.0476],[-0.1732,1.0476],[-0.1039,1.0476],[-0.0346,1.0476],[0.0346,1.0476],[0.1039,1.0476],[0.1732,1.0476],[0.2424,1.0476],[0.3117,1.0476],[0.381,1.0476],[-0.381,0.9881],[-0.3117,0.9881],[-0.2424,0.9881],[-0.1732,0.9881],[-0.1039,0.9881],[-0.0346,0.9881],[0.0346,0.9881],[0.1039,0.9881],[0.1732,0.9881],[0.2424,0.9881],[0.3117,0.9881],[0.381,0.9881],[-0.381,0.9286],[-0.3117,0.9286],[-0.2424,0.9286],[-0.1732,0.9286],[-0.1039,0.9286],[-0.0346,0.9286],[0.0346,0.9286],[0.1039,0.9286],[0.1732,0.9286],[0.2424,0.9286],[0.3117,0.9286],[0.381,0.9286],[-0.3571,-0.6476],[-0.2922,-0.6476],[-0.2273,-0.6476],[-0.1623,-0.6476],[-0.0974,-0.6476],[-0.0325,-0.6476],[0.0325,-0.6476],[0.0974,-0.6476],[0.1623,-0.6476],[0.2273,-0.6476],[0.2922,-0.6476],[0.3571,-0.6476],[-0.3571,-0.703],[-0.2922,-0.703],[-0.2273,-0.703],[-0.1623,-0.703],[-0.0974,-0.703],[-0.0325,-0.703],[0.0325,-0.703],[0.0974,-0.703],[0.1623,-0.703],[0.2273,-0.703],[0.2922,-0.703],[0.3571,-0.703],[-0.3571,-0.7583],[-0.2922,-0.7583],[-0.2273,-0.7583],[-0.1623,-0.7583],[-0.0974,-0.7583],[-0.0325,-0.7583],[0.0325,-0.7583],[0.0974,-0.7583],[0.1623,-0.7583],[0.2273,-0.7583],[0.2922,-0.7583],[0.3571,-0.7583],[-0.3571,-0.8137],[-0.2922,-0.8137],[-0.2273,-0.8137],[-0.1623,-0.8137],[-0.0974,-0.8137],[-0.0325,-0.8137],[0.0325,-0.8137],[0.0974,-0.8137],[0.1623,-0.8137],[0.2273,-0.8137],[0.2922,-0.8137],[0.3571,-0.8137],[-0.3571,-0.869],[-0.2922,-0.869],[-0.2273,-0.869],[-0.1623,-0.869],[-0.0974,-0.869],[-0.0325,-0.869],[0.0325,-0.869],[0.0974,-0.869],[0.1623,-0.869],[0.2273,-0.869],[0.2922,-0.869],[0.3571,-0.869]],"g":[[-0.3767,1.0971],[-0.3065,1.0989],[-0.2362,1.1008],[-0.1658,1.1026],[-0.0953,1.1044],[-0.0246,1.1063],[0.0461,1.1081],[0.1169,1.11],[0.1878,1.1118],[0.2589,1.1137],[0.33,1.1155],[0.4012,1.1174],[-0.3761,1.0361],[-0.3059,1.0379],[-0.2357,1.0397],[-0.1653,1.0415],[-0.0948,1.0432],[-0.0242,1.045],[0.0465,1.0468],[0.1173,1.0486],[0.1881,1.0504],[0.2591,1.0522],[0.3302,1.054],[0.4014,1.0558],[-0.3755,0.9751],[-0.3054,0.9769],[-0.2351,0.9786],[-0.1648,0.9804],[-0.0943,0.9821],[-0.0238,0.9838],[0.0469,0.9856],[0.1176,0.9874],[0.1885,0.9891],[0.2594,0.9909],[0.3305,0.9926],[0.4016,0.9944],[-0.3749,0.9142],[-0.3048,0.9159],[-0.2346,0.9176],[-0.1643,0.9193],[-0.0939,0.921],[-0.0234,0.9227],[0.0472,0.9244],[0.118,0.9261],[0.1888,0.9278],[0.2597,0.9296],[0.3307,0.9313],[0.4018,0.933],[-0.3743,0.8534],[-0.3043,0.855],[-0.2341,0.8567],[-0.1638,0.8584],[-0.0934,0.86],[-0.023,0.8617],[0.0476,0.8633],[0.1183,0.865],[0.1891,0.8667],[0.26,0.8683],[0.331,0.87],[0.4021,0.8717],[-0.3737,0.7926],[-0.3037,0.7942],[-0.2336,0.7958],[-0.1633,0.7974],[-0.093,0.7991],[-0.0225,0.8007],[0.048,0.8023],[0.1187,0.8039],[0.1894,0.8055],[0.2602,0.8071],[0.3312,0.8088],[0.4023,0.8104],[-0.3344,-0.7945],[-0.2696,-0.794],[-0.2047,-0.7936],[-0.1397,-0.7932],[-0.0746,-0.7927],[-0.0094,-0.7923],[0.0559,-0.7919],[0.1212,-0.7915],[0.1866,-0.791],[0.2522,-0.7906],[0.3178,-0.7902],[0.3835,-0.7897],[-0.3339,-0.8494],[-0.2691,-0.8491],[-0.2042,-0.8487],[-0.1392,-0.8483],[-0.0742,-0.8479],[-0.009,-0.8475],[0.0562,-0.8471],[0.1215,-0.8467],[0.1869,-0.8463],[0.2524,-0.8459],[0.318,-0.8455],[0.3837,-0.8451],[-0.3334,-0.9044],[-0.2686,-0.904],[-0.2037,-0.9037],[-0.1388,-0.9033],[-0.0738,-0.903],[-0.0086,-0.9026],[0.0566,-0.9023],[0.1218,-0.9019],[0.1872,-0.9016],[0.2527,-0.9012],[0.3182,-0.9008],[0.3839,-0.9005],[-0.3328,-0.9593],[-0.2681,-0.959],[-0.2033,-0.9586],[-0.1384,-0.9583],[-0.0734,-0.958],[-0.0083,-0.9577],[0.0569,-0.9574],[0.1222,-0.9571],[0.1875,-0.9567],[0.2529,-0.9564],[0.3185,-0.9561],[0.3841,-0.9558],[-0.3323,-1.0141],[-0.2676,-1.0138],[-0.2028,-1.0136],[-0.1379,-1.0133],[-0.0729,-1.013],[-0.0079,-1.0127],[0.0572,-1.0124],[0.1225,-1.0122],[0.1878,-1.0119],[0.2532,-1.0116],[0.3187,-1.0113],[0.3843,-1.011]],"ref":[0.374,0.558,0.384,0.477,0.395,0.384,0.359,0.469,0.382,0.34,0.46,0.428,0.248,0.505,0.349,0.471,0.408,0.448,0.375,0.374,0.338,0.44,0.495,0.516,0.193,0.342,0.455,0.399,0.388,0.428,0.489,0.475,0.36,0.473,0.48,0.538,0.238,0.323,0.67,0.69,0.574,0.631,0.544,0.393,0.599,0.633,0.491,0.535,0.36,0.309,0.451,0.415,0.481,0.488,0.39,0.411,0.468,0.339,0.537,0.549,0.441,0.412,0.641,0.624,0.438,0.535,0.732,0.531,0.475,0.59,0.467,0.548,0.164,0.175,0.182,0.535,0.542,0.467,0.377,0.585,0.15,0.153,0.161,0.166,0.228,0.186,0.193,0.205,0.362,0.374,0.226,0.161,0.339,0.184,0.182,0.157,0.146,0.154,0.155,0.186,0.187,0.177,0.215,0.174,0.148,0.155,0.157,0.154,0.144,0.149,0.149,0.177,0.183,0.189,0.186,0.165,0.141,0.154,0.156,0.152,0.242,0.289,0.253,0.242,0.177,0.267,0.261,0.224,0.221,0.19,0.188,0.141],"k":0.6428};
+const _sc=document.createElement("canvas"),_sx=_sc.getContext("2d",{willReadFrequently:true}),_c3=new THREE.Vector3();
+function lookAboveScore(p){
+  const v=$("ar").querySelector("video");if(!v||!v.videoWidth)return null;
+  const W=_sc.width=160,H=_sc.height=Math.round(v.videoHeight*160/v.videoWidth);_sx.drawImage(v,0,0,W,H);
+  const d=_sx.getImageData(0,0,W,H).data,vr=v.getBoundingClientRect(),gr=renderer.domElement.getBoundingClientRect();
+  const pts=CHECK[p.overlay.check],sq=p.overlay.squash||1,a=[],b=[];
+  p.anchor.group.updateMatrixWorld(true);
+  for(let i=0;i<pts.length;i++){
+    _c3.set(pts[i][0],pts[i][1]*sq,0).applyMatrix4(p.anchor.group.matrixWorld).project(camera);
+    const cx=gr.left+(_c3.x+1)/2*gr.width,cy=gr.top+(1-_c3.y)/2*gr.height;
+    const px=Math.floor((cx-vr.left)/vr.width*W),py=Math.floor((cy-vr.top)/vr.height*H);
+    if(px<0||py<0||px>=W||py>=H)continue;const k=(py*W+px)*4;
+    a.push((d[k]*0.299+d[k+1]*0.587+d[k+2]*0.114)/255);b.push(CHECK.ref[i])}
+  if(a.length<pts.length*0.4)return null;          // lettering mostly off screen: can't tell
+  const n=a.length,ma=a.reduce((x,y)=>x+y)/n,mb=b.reduce((x,y)=>x+y)/n;let sab=0,saa=0,sbb=0;
+  for(let i=0;i<n;i++){sab+=(a[i]-ma)*(b[i]-mb);saa+=(a[i]-ma)**2;sbb+=(b[i]-mb)**2}
+  return saa<1e-6?0:sab/Math.sqrt(saa*sbb)}
+function whichOne(p,now){
+  if(p.chkAt&&now-p.chkAt<120)return;p.chkAt=now;
+  const r=lookAboveScore(p);if(r!=null)p.votes.push(r);
+  const v=p.votes,n=v.length,banner=v.filter(x=>x>0.3).length,print=v.filter(x=>x<0.12).length;
+  // decide on a clear majority of at least 3 looks; give up after 3 s and keep what the target says
+  if(n>=3&&banner>=Math.ceil(n*0.6)){p.graded.value=1;p.decided=true}
+  else if(n>=3&&print>=Math.ceil(n*0.6)){p.graded.value=0;p.decided=true}
+  else if(now-p.seenAt>3000)p.decided=true;
+  window._chk=(window._chk||[]).concat([[p.id,r==null?null:+r.toFixed(2),p.graded.value]]).slice(-40)}
 function tick(now){
   scene.updateMatrixWorld();
   PIECES.forEach(p=>{if(!p.mesh)return;
@@ -192,7 +243,8 @@ function tick(now){
       if(p.prevP){const u=_s.x||1,dp=p.prevP.distanceTo(_p)/u,da=p.prevQ.angleTo(_q);p.stable=(dp<0.008&&da<0.015)?p.stable+1:0}
       p.prevP=(p.prevP||new THREE.Vector3()).copy(_p);p.prevQ=(p.prevQ||new THREE.Quaternion()).copy(_q);
       p.holder.position.copy(_p);p.holder.quaternion.copy(_q);p.holder.scale.copy(_s);
-      if(p.stable>=p.need||now-p.seenAt>1500){p.settling=false;p.prevP=null;if(p.fresh||!p.foundAt){p.vid.currentTime=0;p.foundAt=now}}
+      if(p.overlay&&p.overlay.check&&!p.decided)whichOne(p,now);
+      if((p.stable>=p.need&&(p.decided||!p.overlay||!p.overlay.check||now-p.seenAt>1200))||now-p.seenAt>1500){p.settling=false;p.prevP=null;if(p.fresh||!p.foundAt){p.vid.currentTime=0;p.foundAt=now}}
       else{p.mesh.material.opacity=0;p.shadow.material.opacity=0;p.holder.visible=false;return}}
     // safety net: if the phone refused to start the video (e.g. Low Power Mode), keep trying and offer a tap
     if(on&&p.vid.paused&&!paused&&(!p.tryAt||now-p.tryAt>1000)){p.tryAt=now;p.vid.play().then(()=>{$("tapPlay").hidden=true}).catch(()=>{$("tapPlay").hidden=false})}
@@ -202,6 +254,7 @@ function tick(now){
       p.mesh.material.opacity=1;if(p.hole)p.hole.material.opacity=u;p.mesh.position.z=0.002+(p.emerge.lift??0.16)*u;  // lifts straight up off the print, no growing, so he stays centred on his spot
       if(t<1.4){if(!p.vid.paused)p.vid.pause();p.vid.currentTime=0;p.tryAt=now}else if(p.vid.paused&&!p.started){p.started=true;p.vid.play().catch(()=>{})}}
     if(!on)return;
+    if(p.overlay&&p.overlay.check&&!p.decided)whichOne(p,now);
     p.anchor.group.matrixWorld.decompose(_p,_q,_s);
     const H=p.holder;
     // for the first second after it appears, follow a little faster so any small leftover offset is corrected quickly
