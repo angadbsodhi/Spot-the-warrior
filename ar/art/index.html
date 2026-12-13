@@ -407,8 +407,10 @@ function bootAR(){
     ({renderer,scene,camera}=mindar);window._cam=camera;setup();
     VID.play().then(()=>VID.pause()).catch(()=>{});   // unlock the shared video inside this tap (iPhone rule)
     startMotion();                                    // after the video unlock
-    await Promise.race([mindar.start(),new Promise((_,no)=>setTimeout(()=>no(new Error("timeout")),25000))]);
-    tuneFilters();
+    // On a slow mobile connection the recognition file can take a while: say so instead of giving up early.
+    const slow=setTimeout(()=>{$("startNote").textContent="Still loading… a slow connection can take up to a minute. Keep this page open."},12000);
+    try{await Promise.race([mindar.start(),new Promise((_,no)=>setTimeout(()=>no(new Error("timeout")),75000))])}finally{clearTimeout(slow)}
+    try{tuneFilters()}catch(e){console.error(e)}
     watchRotation();
     renderer.setAnimationLoop(()=>{tick(performance.now());renderer.render(scene,camera);if(rec)composite(rec.c,rec.c.width,rec.c.height);if(wantPhoto)photoNow()});
   })();
@@ -418,7 +420,7 @@ $("go").onclick=async()=>{
   begun=true;
   try{await bootAR()}
   catch(e){console.error(e);$("go").disabled=false;$("go").textContent="Try again";$("go").onclick=()=>location.reload();
-    $("startNote").textContent="The camera didn't start. Check camera access for this site is allowed, then tap Try again.";return}
+    $("startNote").textContent=(e&&e.message==="timeout")?"It's taking too long on this connection. Tap Try again, or try on Wi-Fi.":"The camera didn't start. Check camera access for this site is allowed, close other apps using the camera, then tap Try again.";return}
   $("start").hidden=true;$("top").hidden=false;$("bar").hidden=false;$("scan").hidden=false;
   document.fonts.load("400 40px Jost").catch(()=>{});
 };
