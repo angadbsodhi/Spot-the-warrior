@@ -105,6 +105,12 @@ const PIECES=[
   {id:"smoke", title:"The sword in the smoke", w:6016, h:4016, video:"media/smoke.mp4", poster:"media/smoke-poster.jpg"},
   {id:"forest", title:"The skull-faced warrior", w:720, h:1190, video:"media/forest.mp4", poster:"media/forest-poster.jpg"},
   {id:"poster", title:"What do you see when you look at me?", w:1774, h:2464, video:"media/poster.mp4", poster:"media/poster-poster.jpg", hover:0, inset:1}  /* the video IS the poster, so it sits flush on the print: any float shows as a double image */,
+  /* Angad's t-shirts. The red and blue poster tees already set off the poster above (same layout, same light-on-dark lettering).
+     The halftone one has dark lettering on a white shirt, so it needs its own recognition; the poster clip lands flush on it. */
+  {id:"tee-halftone", title:"What do you see when you look at me?", w:864, h:1200, video:"media/poster.mp4", poster:"media/poster-poster.jpg", hover:0, inset:1, noThumb:true},
+  /* the 2021 warrior tee: the Sikh Samurai cut out of his photo. The clip opens to the whole photo, lined up so the warrior lands on the printed one */
+  {id:"tee-2021", title:"Sikh Samurai", w:864, h:1200, video:"media/gatka.mp4", poster:"media/gatka-poster.jpg", noThumb:true,
+   overlay:{grade:"media/banner-grade.png", graded:0, corners:[[-0.8781,1.348],[0.6236,1.348],[-0.8781,-0.9273],[0.6236,-0.9273]]}},
   {id:"sla", title:"Support Living Artists", w:2281, h:2576, video:"media/sla.mp4", poster:"media/sla-poster.jpg"},
   /* the outdoor banner: same Sikh Samurai clip, placed exactly over the photo inside the banner design,
      coloured to match the banner's print (grade map) and faded out under the title so the lettering stays */
@@ -122,7 +128,7 @@ const PIECES=[
 
 const $=id=>document.getElementById(id);
 let mindar,renderer,scene,camera,active=null,muted=true;
-const TARGETS="media/targets.mind.json?v=16";   // .json so the host gzips it (half the download)
+const TARGETS="media/targets.mind.json?v=17";   // .json so the host gzips it (half the download)
 fetch(TARGETS).catch(()=>{});                    // start downloading before Start is tapped
 PIECES.forEach(p=>{if(p.noThumb)return;const i=document.createElement("img");i.src=p.poster;i.alt=p.title;$("thumbs").appendChild(i)});
 
